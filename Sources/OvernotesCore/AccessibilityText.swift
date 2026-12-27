@@ -43,13 +43,11 @@ extension StyledRun.Highlight {
 /// What Accessibility tells about the paragraph that a text starts in.
 struct ParagraphDescription {
     let style: NotesCommand?
-    let alignment: NotesCommand
 
     /// - Parameter text: nil for a block quote, the only text Notes fails to describe.
     init(of text: NSAttributedString?) {
         guard let text, text.length > 0 else {
             style = .blockQuote
-            alignment = .alignLeft
             return
         }
         let attributes = text.attributes(at: 0, effectiveRange: nil)
@@ -60,13 +58,6 @@ struct ParagraphDescription {
             Self.styles.first { styleName.hasPrefix($0.name) }?.command
         } else {
             Self.lists.first { listPrefix.hasPrefix($0.name) }?.command ?? .numberedList
-        }
-        // Not the values of `NSTextAlignment`, which has center and right swapped.
-        alignment = switch attributes[.accessibilityAlignment] as? Int {
-        case 1: .alignRight
-        case 2: .alignCenter
-        case 3: .justify
-        default: .alignLeft
         }
     }
 

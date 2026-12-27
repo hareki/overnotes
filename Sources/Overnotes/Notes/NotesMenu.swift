@@ -112,10 +112,6 @@ extension NotesCommand {
         case .strikethrough: ["Format", "Font", "Strikethrough"]
         case .highlight: ["Format", "Font", "Highlight"]
         case .addLink: ["Edit", "Add Link…"]
-        case .alignLeft: ["Format", "Alignment", "Align Left"]
-        case .alignCenter: ["Format", "Alignment", "Center"]
-        case .justify: ["Format", "Alignment", "Justify"]
-        case .alignRight: ["Format", "Alignment", "Align Right"]
         case .paste: ["Edit", "Paste"]
         case .showWritingTools: ["Edit", "Writing Tools", "Show Writing Tools"]
         }

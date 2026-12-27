@@ -23,7 +23,7 @@ struct SelectionToolbar: View {
             button(.underline, "underline")
             button(.strikethrough, "strikethrough")
             button(.addLink, "link")
-            menu("Alignment", alignmentSymbol, groups: [Self.alignments], current: model.styles.alignment)
+            button(.highlight, "highlighter")
             button(.checklist, "checklist")
         }
         .padding(.horizontal, 4)
@@ -67,32 +67,17 @@ struct SelectionToolbar: View {
         model.styles.inline.contains(command) || model.styles.paragraph == command
     }
 
-    private var alignmentSymbol: String {
-        switch model.styles.alignment {
-        case .alignCenter: "text.aligncenter"
-        case .alignRight: "text.alignright"
-        case .justify: "text.justify"
-        default: "text.alignleft"
-        }
-    }
-
     private static let paragraphStyles: [[NotesCommand]] = [
         [.title, .heading, .subheading, .body, .monostyled],
         [.bulletedList, .dashedList, .numberedList],
         [.blockQuote],
     ]
-
-    private static let alignments: [NotesCommand] = [.alignLeft, .alignCenter, .alignRight, .justify]
 }
 
 extension NotesCommand {
     /// Runs when the command is chosen in a menu that shows it checked.
     fileprivate var opposite: NotesCommand {
-        switch self {
-        case .alignLeft, .alignCenter, .alignRight, .justify: .alignLeft
-        case .blockQuote: .blockQuote
-        default: .body
-        }
+        self == .blockQuote ? .blockQuote : .body
     }
 }
 

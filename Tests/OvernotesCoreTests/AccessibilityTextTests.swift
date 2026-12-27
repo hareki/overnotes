@@ -34,11 +34,6 @@ private let boldItalic = ".AppleSystemUIFontEmphasizedItalic"
         #expect(SelectionStyles(of: described(("text", look(name, list: list)))).paragraph == expected)
     }
 
-    @Test(arguments: [(0, NotesCommand.alignLeft), (1, .alignRight), (2, .alignCenter), (3, .justify)])
-    func alignment(value: Int, expected: NotesCommand) {
-        #expect(SelectionStyles(of: described(("text", look(with: [.accessibilityAlignment: value])))).alignment == expected)
-    }
-
     @Test func textWithoutADescriptionIsABlockQuote() {
         #expect(SelectionStyles(of: nil).paragraph == .blockQuote)
         #expect(SelectionStyles(of: nil).inline.isEmpty)
@@ -51,6 +46,9 @@ private let boldItalic = ".AppleSystemUIFontEmphasizedItalic"
             ("both", look(font: boldItalic)), (" ", look()), ("bold", look(font: bold)))).inline == [.bold])
         #expect(SelectionStyles(of: described(("docs", look(with: link)))).inline == [.addLink])
         #expect(SelectionStyles(of: described(("text", look(with: underlined)))).inline == [.underline, .strikethrough])
+        let pink = look("Body, Pink highlight"), mint = look("Body, Mint highlight")
+        #expect(SelectionStyles(of: described(("two", pink), (" ", look()), ("colors", mint))).inline == [.highlight])
+        #expect(SelectionStyles(of: described(("marked", pink), ("plain", look()))).inline.isEmpty)
     }
 
     @Test func headingsAreBoldOnlyInItalics() {
