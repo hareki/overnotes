@@ -35,7 +35,21 @@ Notes converts `--- `, `* `, `- ` and `1. ` itself while Edit > Substitutions > 
 Markdown is left alone in Monostyled paragraphs. Highlights use the color last picked in Notes.
 Undo brings back what you typed.
 
+## Toolbar
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/toolbar-dark.png">
+  <img src="docs/toolbar-light.png" width="760" alt="The toolbar above a selected sentence, with Bold switched on">
+</picture>
+
+Select text in Notes. The buttons show which styles the selection has, and a second click takes a style away.
+
 ## Quick Open
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/quick-open-dark.png">
+  <img src="docs/quick-open-light.png" width="880" alt="Quick Open with a list of notes and a preview of the selected one">
+</picture>
 
 Press Command-O in Notes. The shortcut works only while Notes is the active app.
 
