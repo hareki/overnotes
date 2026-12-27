@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="Resources/IconDark.svg">
+  <img src="Resources/Icon.svg" width="96" alt="">
+</picture>
+
 # Overnotes
 
 A small companion for Apple Notes on macOS 27.3. It adds three things and stays out of the way otherwise:
@@ -39,15 +44,18 @@ Press Command-O in Notes. The shortcut works only while Notes is the active app.
 - **Command-Y**: show or hide the preview
 - **Escape**: close
 
-The gear opens Settings, and so does opening Overnotes again from Finder or Spotlight.
+The gear opens Settings, and so does opening Overnotes again from Finder or Spotlight. There you can change the shortcut and switch Markdown, the toolbar and animations on or off.
 
 ## Install
 
 Needs the Command Line Tools, not Xcode.
 
 ```sh
+scripts/certificate.sh  # once
 scripts/install.sh
 ```
+
+macOS asks for your password whenever a build is signed. Click **Allow**, not **Always Allow**: with Always Allow, any program could sign itself as Overnotes without you noticing.
 
 Then allow two things in System Settings > Privacy & Security:
 
@@ -65,4 +73,4 @@ Then allow two things in System Settings > Privacy & Security:
 
 **Starting with Notes.** launchd runs every app as a job. The launch agent asks it to keep Overnotes alive for as long as the job of Notes exists. The job's name depends on the Notes app on disk, so Overnotes repairs the agent at login after a macOS update.
 
-**Permissions across rebuilds.** The app is signed ad hoc with a fixed designated requirement, so macOS keeps its permissions after every build.
+**Permissions across rebuilds.** `scripts/certificate.sh` puts a self-signed certificate in the login keychain, and every build is signed with it. macOS ties the permissions to that certificate, so they survive rebuilds, and no other program can claim them.

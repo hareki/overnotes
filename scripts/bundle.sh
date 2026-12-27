@@ -4,6 +4,11 @@
 set -euo pipefail
 cd "${0:A:h}/.."
 
+if [[ "$(security find-identity -p codesigning)" != *'"Overnotes Signing"'* ]]; then
+    echo "Run scripts/certificate.sh first: there is no certificate to sign with." >&2
+    exit 1
+fi
+
 configuration="${1:-release}"
 swift build -c "$configuration" --product Overnotes
 bin="$(swift build -c "$configuration" --show-bin-path)/Overnotes"
@@ -14,11 +19,9 @@ cp Resources/Info.plist "$app/Contents/Info.plist"
 cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 cp "$bin" "$app/Contents/MacOS/Overnotes"
 
-# An ad-hoc signature changes on every build, and macOS would drop the
-# Accessibility grant with it. Pinning the designated requirement to the bundle
-# identifier keeps the grant across rebuilds.
-codesign --force --sign - \
+# macOS keeps the permissions of whatever this certificate signs. The hardened
+# runtime stops other programs from loading code into Overnotes to share them.
+codesign --force --sign "Overnotes Signing" --options runtime \
     --identifier dev.hareki.overnotes \
-    --requirements '=designated => identifier "dev.hareki.overnotes"' \
     "$app"
 echo "$app"
