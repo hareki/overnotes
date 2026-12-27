@@ -2,7 +2,8 @@ import AppKit
 import OvernotesCore
 import SwiftUI
 
-/// The Settings window. It takes up memory only while it is open.
+/// The Settings window. It takes up memory only while it is open, and Overnotes has a
+/// Dock icon and a menu bar of its own just as long.
 @MainActor
 final class SettingsWindow: NSObject, NSWindowDelegate {
     private let makeView: () -> SettingsView
@@ -22,6 +23,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     func show() {
         let window = window ?? makeWindow()
         self.window = window
+        NSApp.mainMenu = Self.menu
+        NSApp.setActivationPolicy(.regular)
         // Plain `activate()` is only a request, and macOS turns it down while another
         // app is active.
         NSApp.activate(ignoringOtherApps: true)
@@ -33,12 +36,21 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         // Gives the focus back to the app that had it. Otherwise Overnotes would stay
         // active without a window. A panel that opens later unhides the app.
         if NSApp.isActive { NSApp.hide(nil) }
+        NSApp.setActivationPolicy(.accessory)
     }
+
+    private static let menu: NSMenu = {
+        let commands = NSMenu()
+        commands.addItem(withTitle: "Close Settings", action: #selector(NSWindow.performClose), keyEquivalent: "w")
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Overnotes", action: nil, keyEquivalent: "").submenu = commands
+        return menu
+    }()
 
     private func makeWindow() -> NSWindow {
         let content = NSHostingController(rootView: makeView())
         content.sizingOptions = .preferredContentSize
-        let window = MenulessWindow(contentViewController: content)
+        let window = NSWindow(contentViewController: content)
         window.title = "Overnotes Settings"
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
@@ -47,17 +59,5 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         window.setContentSize(content.sizeThatFits(in: .zero))
         window.center()
         return window
-    }
-}
-
-/// Overnotes has no menu bar, so the window has to answer Command-W itself.
-private final class MenulessWindow: NSWindow {
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if super.performKeyEquivalent(with: event) { return true }
-        guard event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-              event.charactersIgnoringModifiers == "w"
-        else { return false }
-        performClose(nil)
-        return true
     }
 }

@@ -44,7 +44,7 @@ Press Command-O in Notes. The shortcut works only while Notes is the active app.
 - **Command-Y**: show or hide the preview
 - **Escape**: close
 
-The gear opens Settings, and so does opening Overnotes again from Finder or Spotlight. There you can change the shortcut and switch Markdown, the toolbar and animations on or off.
+The gear opens Settings, and so do the icon in the menu bar and opening Overnotes again from Finder or Spotlight. There you can change the shortcut and switch Markdown, the toolbar and animations on or off.
 
 ## Install
 

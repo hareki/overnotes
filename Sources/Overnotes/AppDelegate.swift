@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var quickOpen: QuickOpenController?
     private var hotKey: ScopedHotKey?
     private var settings: SettingsWindow?
+    private var menuBarItem: MenuBarItem?
     private var lifetime: NotesLifetime?
     private var following: ObservationTracking.Token?
 
@@ -16,8 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { await start() }
     }
 
-    /// Opening Overnotes again is the way to its settings: it has no Dock icon or
-    /// menu bar item.
+    /// Opening Overnotes again, or clicking its Dock icon, leads to Settings.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         settings?.show()
         return false
@@ -49,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.quickOpen = quickOpen
         self.hotKey = hotKey
         self.settings = settings
+        menuBarItem = MenuBarItem(openSettings: settings.show)
         self.lifetime = lifetime
 
         following = withContinuousObservation(options: .didSet) { [weak self, preferences] _ in
