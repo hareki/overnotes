@@ -11,7 +11,7 @@ app="build/Overnotes.app"
 
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Resources/Info.plist "$app/Contents/Info.plist"
-cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+cp Resources/Assets.car "$app/Contents/Resources/Assets.car"
 cp Resources/MenuBarIconTemplate.svg "$app/Contents/Resources/MenuBarIconTemplate.svg"
 cp "$bin" "$app/Contents/MacOS/Overnotes"
 

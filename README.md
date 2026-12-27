@@ -71,3 +71,5 @@ Then allow two things in System Settings > Privacy & Security:
 **Starting with Notes.** launchd runs every app as a job. The launch agent asks it to keep Overnotes alive for as long as the job of Notes exists. The job's name depends on the Notes app on disk, so Overnotes repairs the agent at login after a macOS update.
 
 **Permissions across rebuilds.** The app is signed ad hoc with a fixed designated requirement, so macOS keeps its permissions after every build. The price: another program on this Mac could use the same identifier to reach Notes and its folder. A certificate does not prevent that, because macOS 27.3 does not check it for access to a single app or folder.
+
+**Changing the icon.** `Resources/AppIcon.icon` holds the layers with their light and dark colors, and `Resources/Assets.car` is its compiled form. Compiling takes Xcode, so the "Icon" workflow on GitHub does it: push the change, start the workflow by hand, and put the `Assets.car` it uploads into `Resources`.
