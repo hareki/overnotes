@@ -4,31 +4,21 @@ import OvernotesCore
 
 /// Inline styles of text that Notes describes through Accessibility.
 extension StyledRun {
-    /// Splits `text` into runs. `reference` holds the attributes of plain text in
-    /// the same paragraph: a Title is set in a bold font without being "bold".
-    static func runs(in text: NSAttributedString, comparedTo reference: [NSAttributedString.Key: Any]) -> [StyledRun] {
+    /// - Parameter inHeading: headings are set in a bold font without being "bold".
+    static func runs(in text: NSAttributedString, inHeading: Bool) -> [StyledRun] {
         var runs: [StyledRun] = []
-        let plain = FontTraits(reference)
         text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attributes, range, _ in
-            var run = StyledRun(text.attributedSubstring(from: range).string)
-            let traits = FontTraits(attributes)
-            run.bold = traits.bold && !plain.bold
-            run.italic = traits.italic
-            run.apply(attributes)
-            runs.append(run)
+            let string = text.attributedSubstring(from: range).string
+            runs.append(StyledRun(string, attributes: attributes, inHeading: inHeading))
         }
         return runs
     }
 
-    init(surrounding attributes: [NSAttributedString.Key: Any], inHeading: Bool) {
-        self.init("")
-        let traits = FontTraits(attributes)
-        bold = traits.bold && !inHeading
-        italic = traits.italic
-        apply(attributes)
-    }
-
-    private mutating func apply(_ attributes: [NSAttributedString.Key: Any]) {
+    init(_ text: String, attributes: [NSAttributedString.Key: Any], inHeading: Bool) {
+        self.init(text)
+        let font = (attributes[.accessibilityFontKey] as? [String: Any])?["AXFontName"] as? String ?? ""
+        bold = !inHeading && (font.contains("Bold") || font.contains("Emphasized"))
+        italic = font.contains("Italic") || font.contains("Oblique")
         underline = (attributes[.accessibilityUnderline] as? Int ?? 0) != 0
         strikethrough = attributes[.accessibilityStrikethrough] as? Bool ?? false
         if let link = attributes[.accessibilityLink] {
@@ -54,19 +44,8 @@ extension NSAttributedString.Key {
     static let accessibilityAttachment = NSAttributedString.Key("AXAttachment")
     /// The paragraph style's name, then ", <Color> highlight" if highlighted.
     static let accessibilityStyleName = NSAttributedString.Key("AXStyleName")
+    static let accessibilityAlignment = NSAttributedString.Key("AXATextAlignmentValue")
     static let accessibilityListPrefix = NSAttributedString.Key("AXListItemPrefix")
-}
-
-struct FontTraits: Equatable {
-    var bold = false
-    var italic = false
-
-    init(_ attributes: [NSAttributedString.Key: Any]) {
-        let font = attributes[.accessibilityFontKey] as? [String: Any]
-        let name = font?["AXFontName"] as? String ?? ""
-        bold = name.contains("Bold") || name.contains("Emphasized")
-        italic = name.contains("Italic") || name.contains("Oblique")
-    }
 }
 
 extension StyledRun.Highlight {
@@ -83,11 +62,18 @@ extension StyledRun.Highlight {
 struct ParagraphDescription {
     let styleName: String
     let listPrefix: String
+    let alignment: NotesCommand
 
     init(_ attributes: [NSAttributedString.Key: Any]) {
         styleName = attributes[.accessibilityStyleName] as? String ?? ""
         listPrefix = (attributes[.accessibilityListPrefix] as? NSAttributedString)?.string
             ?? attributes[.accessibilityListPrefix] as? String ?? ""
+        alignment = switch NSTextAlignment(rawValue: attributes[.accessibilityAlignment] as? Int ?? 0) {
+        case .center: .alignCenter
+        case .right: .alignRight
+        case .justified: .justify
+        default: .alignLeft
+        }
     }
 
     var isHeading: Bool {

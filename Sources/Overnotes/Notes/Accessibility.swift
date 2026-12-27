@@ -15,10 +15,7 @@ extension AXUIElement {
     }
 
     func range(_ attribute: String) -> Range<Int>? {
-        guard let value: AXValue = value(attribute) else { return nil }
-        var range = CFRange()
-        guard AXValueGetValue(value, .cfRange, &range), range.location >= 0, range.length >= 0 else { return nil }
-        return range.location..<range.location + range.length
+        value(attribute, as: AXValue.self)?.range
     }
 
     @discardableResult
@@ -33,6 +30,20 @@ extension AXUIElement {
 
     var children: [AXUIElement] { value(kAXChildrenAttribute) ?? [] }
     var role: String? { value(kAXRoleAttribute) }
+}
+
+extension AXValue {
+    var range: Range<Int>? {
+        var range = CFRange()
+        guard AXValueGetValue(self, .cfRange, &range), range.location >= 0, range.length >= 0 else { return nil }
+        return range.location..<range.location + range.length
+    }
+
+    var rect: CGRect? {
+        var rect = CGRect.zero
+        guard AXValueGetValue(self, .cgRect, &rect), !rect.isEmpty else { return nil }
+        return rect
+    }
 }
 
 extension Range<Int> {

@@ -43,10 +43,23 @@ struct NoteEditor {
 
     /// Where `range` is on screen, with the origin at the top left of the main display.
     func bounds(of range: Range<Int>) -> CGRect? {
-        guard let value: AXValue = element.value(kAXBoundsForRangeParameterizedAttribute, for: range.axValue)
+        element.value(kAXBoundsForRangeParameterizedAttribute, for: range.axValue, as: AXValue.self)?.rect
+    }
+
+    /// The middle of the text that `range` covers on its first line. `bounds(of:)`
+    /// is no help there: it widens to the whole note once a range reaches a line end.
+    func firstLineMidX(of range: Range<Int>) -> CGFloat? {
+        guard let line: Int = element.value(kAXLineForIndexParameterizedAttribute, for: range.lowerBound as CFNumber),
+              let lineRange = element.value(kAXRangeForLineParameterizedAttribute, for: line as CFNumber, as: AXValue.self)?.range,
+              let first = bounds(of: range.lowerBound..<range.lowerBound + 1)
         else { return nil }
-        var rect = CGRect.zero
-        guard AXValueGetValue(value, .cgRect, &rect), !rect.isEmpty else { return nil }
-        return rect
+        let end = min(range.upperBound, lineRange.upperBound)
+        let last = end - 1 > range.lowerBound ? bounds(of: end - 1..<end) : nil
+        return (first.minX + (last?.minX ?? first.minX)) / 2
+    }
+
+    /// The part of the screen that shows the note, measured like `bounds(of:)`.
+    var visibleFrame: CGRect? {
+        element.value(kAXParentAttribute, as: AXUIElement.self)?.value("AXFrame", as: AXValue.self)?.rect
     }
 }

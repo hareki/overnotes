@@ -104,9 +104,9 @@ final class MarkdownFormatter: @unchecked Sendable {
             else { return nil }
             return Conversion(
                 trigger, after: prefix,
-                surrounding: StyledRun(surrounding: marker, inHeading: style.isHeading),
+                surrounding: StyledRun("", attributes: marker, inHeading: style.isHeading),
                 inHeading: style.isHeading,
-                content: StyledRun.runs(in: content, comparedTo: marker))
+                content: StyledRun.runs(in: content, inHeading: style.isHeading))
         }
     }
 
