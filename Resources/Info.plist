@@ -8,6 +8,8 @@
     <string>Overnotes</string>
     <key>CFBundleExecutable</key>
     <string>Overnotes</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>dev.hareki.overnotes</string>
     <key>CFBundleInfoDictionaryVersion</key>

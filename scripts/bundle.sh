@@ -11,6 +11,7 @@ app="build/Overnotes.app"
 
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Resources/Info.plist "$app/Contents/Info.plist"
+cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 cp "$bin" "$app/Contents/MacOS/Overnotes"
 
 # An ad-hoc signature changes on every build, and macOS would drop the
