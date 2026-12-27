@@ -12,16 +12,21 @@ public enum InlineStyle: Equatable, Sendable {
 
 /// A Markdown construct that the character being typed completes.
 ///
+/// Notes itself takes care of `* `, `- `, `1. ` and `--- `.
+///
 /// Every range is in UTF-16 units, relative to the start of the paragraph, and
 /// describes the text as it is *before* the typed character is inserted.
 public enum MarkdownTrigger: Equatable, Sendable {
     case paragraph(ParagraphStyle, marker: Range<Int>)
-    case divider(marker: Range<Int>)
     /// `source` spans the markers and the content, `content` only what stays.
     case inline(InlineStyle, source: Range<Int>, content: Range<Int>)
 }
 
 extension MarkdownTrigger {
+    /// The characters that can complete a trigger. Everything else can be ignored
+    /// without looking at the text.
+    public static let completers: Set<Character> = [" ", "*", "~", "=", ")"]
+
     /// - Parameters:
     ///   - typed: the character about to be inserted at the caret.
     ///   - prefix: the paragraph's text from its start up to the caret.
@@ -46,7 +51,6 @@ extension MarkdownTrigger {
         case "[x]", "[X]": .paragraph(.checklist(checked: true), marker: marker)
         case "```": .paragraph(.monostyled, marker: marker)
         case ">": .paragraph(.blockQuote, marker: marker)
-        case "---": .divider(marker: marker)
         default: nil
         }
     }

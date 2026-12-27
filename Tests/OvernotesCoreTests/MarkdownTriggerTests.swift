@@ -32,11 +32,7 @@ private func content(of trigger: MarkdownTrigger?, in text: String) -> String? {
         #expect(firstTrigger(typing: text) == .paragraph(style, marker: 0..<(text.utf16.count - 1)))
     }
 
-    @Test func divider() {
-        #expect(firstTrigger(typing: "--- ") == .divider(marker: 0..<3))
-    }
-
-    @Test(arguments: ["a # ", "#### ", "#", "[y] ", "-- ", "1 > "])
+    @Test(arguments: ["a # ", "#### ", "#", "[y] ", "--- ", "1 > "])
     func ignored(text: String) {
         #expect(firstTrigger(typing: text) == nil)
     }

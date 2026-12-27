@@ -1,0 +1,81 @@
+import Foundation
+import Testing
+@testable import OvernotesCore
+
+/// Replays a conversion on a plain-text model of the note.
+private func result(of conversion: Conversion, on prefix: String, typing typed: Character) -> String {
+    var text = Array(prefix)
+    var selected = 0
+    for keystroke in conversion.keystrokes {
+        switch keystroke {
+        case .typed: text.append(typed)
+        case .deleteBackward: text.removeLast()
+        case .selectBackward: selected += 1
+        case .moveRight: selected = 0
+        case .command(.paste):
+            text.removeLast(selected)
+            text += conversion.paste!.runs.flatMap { Array($0.text) }
+            selected = 0
+        case .command: break
+        }
+    }
+    return String(text)
+}
+
+private func convert(_ source: String, surrounding: StyledRun = StyledRun("")) -> (Conversion, String) {
+    let typed = source.last!, prefix = String(source.dropLast())
+    let trigger = MarkdownTrigger.completed(by: typed, after: prefix)!
+    var content: [StyledRun] = []
+    if case .inline(_, _, let range) = trigger { content = [StyledRun(prefix.substring(utf16: range))] }
+    let conversion = Conversion(trigger, after: prefix, surrounding: surrounding, content: content)
+    return (conversion, result(of: conversion, on: prefix, typing: typed))
+}
+
+@Suite struct Conversions {
+    @Test(arguments: [
+        ("# ", ""), ("### ", ""), ("[x] ", ""), ("> ", ""),
+        ("say **bold**", "say bold"),
+        ("👩‍👩‍👧 *đậm*", "👩‍👩‍👧 đậm"),
+        ("~~👍🏽 gone~~", "👍🏽 gone"),
+        ("a ==mark==", "a mark"),
+        ("see [docs](a.dev)", "see docs"),
+    ])
+    func leavesOnlyTheContent(source: String, expected: String) {
+        #expect(convert(source).1 == expected)
+    }
+
+    @Test func typesTheTriggerFirstSoUndoRestoresIt() {
+        #expect(convert("**b**").0.keystrokes.first == .typed)
+    }
+
+    @Test func boldEndsAfterTheClosingMarker() {
+        #expect(convert("**b**").0.keystrokes.last == .command(.bold))
+        var bold = StyledRun("")
+        bold.bold = true
+        #expect(convert("**b**", surrounding: bold).0.keystrokes.last == .command(.paste))
+    }
+
+    @Test func boldInHeadingOnlyDropsTheMarkers() {
+        let trigger = MarkdownTrigger.completed(by: "*", after: "**b*")!
+        let conversion = Conversion(trigger, after: "**b*", inHeading: true, content: [StyledRun("b")])
+        #expect(conversion.keystrokes.last == .command(.paste))
+        #expect(conversion.paste?.runs == [StyledRun("b")])
+    }
+
+    @Test func checkedItemIsPastedChecked() {
+        #expect(convert("[x] ").0.paste?.paragraph == PastedParagraph(.checklist, checked: true))
+    }
+
+    @Test func linkKeepsItsAddress() {
+        #expect(convert("[docs](a.dev)").0.paste?.runs.first?.link == URL(string: "https://a.dev"))
+    }
+}
+
+@Suite struct RichText {
+    @Test func encodesTextAndRuns() {
+        var bold = StyledRun("b")
+        bold.bold = true
+        let data = NotesRichText.encode([StyledRun("a"), bold], in: nil)
+        #expect(Array(data) == [0x12, 2, 0x61, 0x62, 0x2a, 2, 0x08, 1, 0x2a, 4, 0x08, 1, 0x28, 1])
+    }
+}
