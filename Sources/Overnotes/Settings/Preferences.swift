@@ -23,10 +23,9 @@ final class Preferences {
         didSet { defaults.set(showsAnimations, forKey: "showsAnimations") }
     }
 
-    private let defaults: UserDefaults
+    private let defaults = UserDefaults.standard
 
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
+    init() {
         quickOpenShortcut = defaults.data(forKey: "quickOpenShortcut")
             .flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) } ?? Self.defaultQuickOpenShortcut
         formatsMarkdown = defaults.object(forKey: "formatsMarkdown") as? Bool ?? true

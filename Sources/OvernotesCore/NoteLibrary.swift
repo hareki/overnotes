@@ -8,13 +8,6 @@ public struct NoteFolder: Identifiable, Equatable, Sendable {
     public let location: [String]
 
     public var path: [String] { location + [name] }
-
-    public init(id: Int64, identifier: String, name: String, location: [String]) {
-        self.id = id
-        self.identifier = identifier
-        self.name = name
-        self.location = location
-    }
 }
 
 public struct NoteSummary: Identifiable, Equatable, Sendable {
@@ -27,19 +20,6 @@ public struct NoteSummary: Identifiable, Equatable, Sendable {
     /// When the note was last opened or changed, whichever came later.
     public let lastUsed: Date
     public let isLocked: Bool
-
-    public init(
-        id: Int64, identifier: String, title: String, snippet: String, folder: NoteFolder,
-        lastUsed: Date, isLocked: Bool
-    ) {
-        self.id = id
-        self.identifier = identifier
-        self.title = title
-        self.snippet = snippet
-        self.folder = folder
-        self.lastUsed = lastUsed
-        self.isLocked = isLocked
-    }
 }
 
 /// Something Quick Open can take you to.
@@ -130,7 +110,7 @@ public struct NoteLibrary: Equatable, Sendable {
                 titles.append((SearchResult(destination, matched: match.matched), match.score))
             } else if case .note(let note) = destination,
                       let found = note.snippet.withFoldableD
-                          .range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) {
+                          .range(of: query, options: FuzzyMatch.options) {
                 snippets.append(SearchResult(destination, excerpt: String(note.snippet[found.lowerBound...])))
             }
         }

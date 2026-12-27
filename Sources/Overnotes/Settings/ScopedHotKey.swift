@@ -16,7 +16,7 @@ final class ScopedHotKey {
     @ObservationIgnored private let action: () -> Void
     @ObservationIgnored private var hotKey: EventHotKeyRef?
     @ObservationIgnored private var handler: EventHandlerRef?
-    @ObservationIgnored private var activation: (any NSObjectProtocol)?
+    @ObservationIgnored private var activation: NotificationCenter.ObservationToken?
 
     init(_ shortcut: Shortcut, action: @escaping () -> Void) {
         self.shortcut = shortcut
@@ -30,10 +30,9 @@ final class ScopedHotKey {
                 return noErr
             },
             1, &pressed, Unmanaged.passUnretained(self).toOpaque(), &handler)
-        activation = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.followFrontmostApp() }
+        let workspace = NSWorkspace.shared
+        activation = workspace.notificationCenter.addObserver(of: workspace, for: .didActivateApplication) {
+            [weak self] _ in self?.followFrontmostApp()
         }
         register()
     }
@@ -41,7 +40,6 @@ final class ScopedHotKey {
     isolated deinit {
         unregister()
         RemoveEventHandler(handler)
-        activation.map(NSWorkspace.shared.notificationCenter.removeObserver)
     }
 
     private var isNotesFrontmost: Bool {
@@ -49,11 +47,7 @@ final class ScopedHotKey {
     }
 
     private func followFrontmostApp() {
-        if !isNotesFrontmost {
-            unregister()
-        } else if hotKey == nil {
-            register()
-        }
+        if isNotesFrontmost { register() } else { unregister() }
     }
 
     /// Tries the shortcut even while another app is frontmost, to learn whether it

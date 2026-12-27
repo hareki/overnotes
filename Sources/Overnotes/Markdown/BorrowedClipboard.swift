@@ -24,7 +24,7 @@ struct BorrowedClipboard {
         guard !zip(items, saved).contains(where: { !$0.types.isEmpty && $1.isEmpty }) else { return nil }
 
         Self.write([[
-            .init(NotesRichText.pasteboardType): NotesRichText.archive(paste.runs, in: paste.paragraph),
+            .init(NotesRichText.pasteboardType): NotesRichText.archive(paste.runs, isCheckedItem: paste.isCheckedItem),
             .string: Data(paste.runs.map(\.text).joined().utf8),
         ]])
         changeCount = clipboard.changeCount

@@ -1,5 +1,4 @@
 import AppKit
-import OvernotesCore
 import SwiftUI
 
 /// The Settings window. It takes up memory only while it is open, and Overnotes has a
@@ -9,15 +8,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private let makeView: () -> SettingsView
     private var window: NSWindow?
 
-    /// - Parameter notesCommand: The title of the Notes command with this shortcut,
-    ///   if there is one.
-    init(
-        preferences: Preferences, hotKey: ScopedHotKey, access: NotesAccess,
-        notesCommand: @escaping (Shortcut) -> String?
-    ) {
-        makeView = {
-            SettingsView(preferences: preferences, hotKey: hotKey, access: access, notesCommand: notesCommand)
-        }
+    init(makeView: @escaping () -> SettingsView) {
+        self.makeView = makeView
     }
 
     func show() {

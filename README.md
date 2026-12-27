@@ -77,7 +77,7 @@ Then allow two things in System Settings > Privacy & Security:
 
 ## How it works
 
-- `Sources/OvernotesCore` holds the logic that needs no Mac UI: recognizing Markdown, planning the edit, Notes' rich text format, the note database and search. `swift test` covers it.
+- `Sources/OvernotesCore` holds the logic that needs no Mac UI: recognizing Markdown, reading the styles around it, planning the edit, Notes' rich text format, the note database and search. `swift test` covers it.
 - `Sources/Overnotes` talks to Notes and draws the UI.
 
 **Formatting without flicker.** A key tap that sees only Notes' key presses holds back the character that completes a marker. In its place it sends the whole edit as one batch of key presses. Notes works through queued events before it draws again, so the steps in between never show. Inline styles arrive as a single paste in Notes' own rich text format; the clipboard is borrowed for that moment and put back.

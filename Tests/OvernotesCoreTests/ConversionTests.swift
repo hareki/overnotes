@@ -22,12 +22,16 @@ private func result(of conversion: Conversion, on prefix: String, typing typed: 
     return String(text)
 }
 
-private func convert(_ source: String, surrounding: StyledRun = StyledRun("")) -> (Conversion, String) {
+/// - Parameter content: The runs between the markers, or nil if they are plain text.
+private func convert(
+    _ source: String, surrounding: StyledRun = StyledRun(""), inHeading: Bool = false, content: [StyledRun]? = nil
+) -> (Conversion, String) {
     let typed = source.last!, prefix = String(source.dropLast())
     let trigger = MarkdownTrigger.completed(by: typed, after: prefix)!
-    var content: [StyledRun] = []
-    if case .inline(_, _, let range) = trigger { content = [StyledRun(prefix.substring(utf16: range))] }
-    let conversion = Conversion(trigger, after: prefix, surrounding: surrounding, content: content)
+    var plain: [StyledRun] = []
+    if case .inline(_, _, let range) = trigger { plain = [StyledRun(prefix.substring(utf16: range))] }
+    let conversion = Conversion(
+        trigger, after: prefix, surrounding: surrounding, inHeading: inHeading, content: content ?? plain)
     return (conversion, result(of: conversion, on: prefix, typing: typed))
 }
 
@@ -62,42 +66,33 @@ private func convert(_ source: String, surrounding: StyledRun = StyledRun("")) -
     @Test func keepsAHighlightThatIsAlreadyThere() {
         var marked = StyledRun("b")
         marked.highlight = .blue
-        let trigger = MarkdownTrigger.completed(by: "`", after: "a `b")!
-        let conversion = Conversion(trigger, after: "a `b", surrounding: marked, content: [marked])
+        let (conversion, _) = convert("a `b`", surrounding: marked, content: [marked])
         #expect(conversion.paste?.runs == [marked])
         #expect(conversion.keystrokes.last == .command(.paste))
     }
 
     @Test func switchesOffEveryStyleTheCaretInherits() {
-        var italic = StyledRun("b")
-        italic.italic = true
-        let trigger = MarkdownTrigger.completed(by: "*", after: "**a b*")!
-        let conversion = Conversion(trigger, after: "**a b*", content: [StyledRun("a "), italic])
-        #expect(conversion.keystrokes.suffix(2) == [.command(.bold), .command(.italic)])
+        let (italic, _) = convert("**a b**", content: [StyledRun("a "), StyledRun("b").adding(.italic)])
+        #expect(italic.keystrokes.suffix(2) == [.command(.bold), .command(.italic)])
 
-        var struck = StyledRun("b")
-        struck.strikethrough = true
-        let nested = Conversion(trigger, after: "**a b*", content: [StyledRun("a "), struck])
+        let (nested, _) = convert("**a b**", content: [StyledRun("a "), StyledRun("b").adding(.strikethrough)])
         #expect(nested.paste?.runs.last == StyledRun(" "))
         #expect(nested.keystrokes.last == .deleteBackward)
     }
 
     @Test func boldEndsAfterTheClosingMarker() {
         #expect(convert("**b**").0.keystrokes.last == .command(.bold))
-        var bold = StyledRun("")
-        bold.bold = true
-        #expect(convert("**b**", surrounding: bold).0.keystrokes.last == .command(.paste))
+        #expect(convert("**b**", surrounding: StyledRun("").adding(.bold)).0.keystrokes.last == .command(.paste))
     }
 
     @Test func boldInHeadingOnlyDropsTheMarkers() {
-        let trigger = MarkdownTrigger.completed(by: "*", after: "**b*")!
-        let conversion = Conversion(trigger, after: "**b*", inHeading: true, content: [StyledRun("b")])
+        let (conversion, _) = convert("**b**", inHeading: true)
         #expect(conversion.keystrokes.last == .command(.paste))
         #expect(conversion.paste?.runs == [StyledRun("b")])
     }
 
     @Test func checkedItemIsPastedChecked() {
-        #expect(convert("[x] ").0.paste?.paragraph == PastedParagraph(.checklist, checked: true))
+        #expect(convert("[x] ").0.paste?.isCheckedItem == true)
     }
 
     @Test func linkKeepsItsAddress() {
@@ -107,9 +102,7 @@ private func convert(_ source: String, surrounding: StyledRun = StyledRun("")) -
 
 @Suite struct RichText {
     @Test func encodesTextAndRuns() {
-        var bold = StyledRun("b")
-        bold.bold = true
-        let data = NotesRichText.encode([StyledRun("a"), bold], in: nil)
+        let data = NotesRichText.encode([StyledRun("a"), StyledRun("b").adding(.bold)])
         #expect(Array(data) == [0x12, 2, 0x61, 0x62, 0x2a, 2, 0x08, 1, 0x2a, 4, 0x08, 1, 0x28, 1])
     }
 
@@ -124,10 +117,7 @@ private func convert(_ source: String, surrounding: StyledRun = StyledRun("")) -
         link.link = URL(string: "https://a.dev/x")
         let runs = [bold, struck, marked, link]
 
-        var version = ProtobufWriter(), document = ProtobufWriter()
-        version.write(NotesRichText.encode(runs, in: .init(.checklist, checked: true)), field: 3)
-        document.write(version.data, field: 2)
-        let paragraphs = try NoteBody(compressed: Run.gzip(document.data)).paragraphs
+        let paragraphs = try NoteBody(compressed: Run.document(NotesRichText.encode(runs, isCheckedItem: true))).paragraphs
 
         #expect(paragraphs.count == 1)
         #expect(paragraphs.first?.style == .checklist)

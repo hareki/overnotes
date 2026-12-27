@@ -35,9 +35,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.session?.dismissToolbar()
             quickOpen.toggle(over: self?.session?.screen, openNote: self?.session?.shownNote)
         }
-        let settings = SettingsWindow(
-            preferences: preferences, hotKey: hotKey, access: NotesAccess(),
-            notesCommand: { [weak self] in self?.session?.title(ofCommandWith: $0) })
+        let settings = SettingsWindow { [weak self, preferences] in
+            SettingsView(
+                preferences: preferences, hotKey: hotKey, access: NotesAccess(),
+                notesCommand: { self?.session?.title(ofCommandWith: $0) })
+        }
         let lifetime = NotesLifetime(
             onAttach: { [weak self, preferences] in
                 self?.session = NotesSession(process: $0, preferences: preferences)
@@ -52,10 +54,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBarItem = MenuBarItem(openSettings: settings.show)
         self.lifetime = lifetime
 
-        following = withContinuousObservation(options: .didSet) { [weak self, preferences] _ in
+        following = withContinuousObservation(options: .didSet) { [preferences] _ in
             hotKey.shortcut = preferences.quickOpenShortcut
-            _ = (preferences.formatsMarkdown, preferences.showsSelectionToolbar)
-            self?.session?.update()
         }
         lifetime.start()
         if hadSettingsOpen || !LaunchAgent.startedThisProcess { settings.show() }

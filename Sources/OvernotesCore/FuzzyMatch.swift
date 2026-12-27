@@ -6,7 +6,7 @@ public struct FuzzyMatch: Sendable {
     /// The characters of the title that the query matched, for highlighting.
     public let matched: [String.Index]
 
-    private static let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+    static let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
 
     /// Matches when every character of `query` appears in `title` in order,
     /// ignoring case and diacritics. Spaces in the query are skipped, so

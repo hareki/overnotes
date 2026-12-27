@@ -20,19 +20,20 @@ final class SelectionToolbarController {
     private var dismissed: Range<Int>?
     private var scrollMonitor: Any?
     private var isScrolling = false
-    private lazy var panel = GlassPanel(takesKeyFocus: false, content: SelectionToolbar(model: model))
+    private lazy var panel = GlassPanel(
+        takesKeyFocus: false,
+        content: SelectionToolbar(model: model) { [unowned self] in perform($0) })
 
     init(application: AXUIElement, menu: NotesMenu, preferences: Preferences) {
         self.application = application
         self.menu = menu
         self.preferences = preferences
-        model.perform = { [unowned self] in perform($0) }
     }
 
     /// Call when Notes becomes the active app.
-    func start(pid: pid_t) {
+    func start() {
         guard observer == nil else { return }
-        observer = SelectionObserver(pid: pid) { [unowned self] in scheduleUpdate() }
+        observer = SelectionObserver(application: application) { [unowned self] in scheduleUpdate() }
         // Reports clicks in Notes, not those on the toolbar itself.
         mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [unowned self] in
             let isDown = $0.type == .leftMouseDown
@@ -52,6 +53,7 @@ final class SelectionToolbarController {
 
     /// Hides the toolbar until the selection changes.
     func dismiss() {
+        guard observer != nil else { return }
         dismissed = NoteEditor(focusedIn: application)?.selection
         hide()
     }
@@ -83,14 +85,10 @@ final class SelectionToolbarController {
     }
 
     private func show() {
-        let wasScrolling = isScrolling
+        if panel.isVisible, !isScrolling { return }
         isScrolling = false
-        guard !panel.isVisible else {
-            if wasScrolling { panel.appear() }
-            return
-        }
-        panel.isAnimated = preferences.showsAnimations
-        panel.appear(panel.orderFrontRegardless)
+        panel.appear(animated: preferences.showsAnimations)
+        guard scrollMonitor == nil else { return }
         scrollMonitor = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [unowned self] _ in
             // A separate window can only trail behind scrolling text, so wait it out.
             MainActor.assumeIsolated {

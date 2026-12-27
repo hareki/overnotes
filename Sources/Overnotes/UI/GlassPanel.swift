@@ -15,7 +15,7 @@ final class GlassPanel: NSPanel {
     private static let entrance: TimeInterval = 0.18
 
     /// Whether the panel fades in and out and grows into place.
-    var isAnimated = false {
+    private var isAnimated = false {
         // AppKit fades out on `orderOut`. Its own ways to appear are barely visible or
         // far too much for a small panel.
         didSet { animationBehavior = isAnimated ? .utilityWindow : .none }
@@ -40,22 +40,20 @@ final class GlassPanel: NSPanel {
     }
 
     /// Shows the panel, or shows it again after `fade(to: 0)`.
-    /// - Parameter order: Puts it on screen.
-    func appear(_ order: () -> Void = {}) {
-        guard isAnimated else {
-            fade(to: 1, over: 0)
-            return order()
-        }
-        fade(to: 0, over: 0)
-        order()
+    func appear(animated: Bool) {
+        isAnimated = animated
+        fade(to: animated ? 0 : 1, over: 0)
+        if takesKeyFocus { makeKeyAndOrderFront(nil) } else { orderFrontRegardless() }
+        guard animated else { return }
         fade(to: 1, over: Self.entrance)
         if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { grow() }
     }
 
-    /// Replaces a fade in progress, which assigning `alphaValue` would not.
+    /// Replaces a fade in progress, which assigning `alphaValue` would not. Takes no
+    /// time when animations are off.
     func fade(to alpha: CGFloat, over duration: TimeInterval) {
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = duration
+            context.duration = isAnimated ? duration : 0
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
             animator().alphaValue = alpha
         }

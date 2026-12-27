@@ -1,10 +1,5 @@
 import Foundation
 
-public enum ParagraphStyle: Equatable, Sendable {
-    case title, heading, subheading, monostyled, blockQuote
-    case checklist(checked: Bool)
-}
-
 public enum InlineStyle: Equatable, Sendable {
     case bold, italic, strikethrough, highlight
     case link(URL)
@@ -17,7 +12,11 @@ public enum InlineStyle: Equatable, Sendable {
 /// Every range is in UTF-16 units, relative to the start of the paragraph, and
 /// describes the text as it is *before* the typed character is inserted.
 public enum MarkdownTrigger: Equatable, Sendable {
-    case paragraph(ParagraphStyle, marker: Range<Int>)
+    /// The style that a marker at the start of the paragraph asks for. Nothing but
+    /// the marker comes before the caret.
+    case paragraph(NotesCommand)
+    /// A checklist item that is checked off, for which Notes has no single command.
+    case checkedItem
     /// `source` spans the markers and the content, `content` only what stays.
     case inline(InlineStyle, source: Range<Int>, content: Range<Int>)
 }
@@ -28,7 +27,7 @@ extension MarkdownTrigger {
     public static func canComplete(with typed: Character, after last: Character?) -> Bool {
         switch typed {
         // Typed after every word, but only these end a line marker.
-        case " ": last.map { "#]`>".contains($0) } ?? true
+        case " ": last.map(lineMarkerEnds.contains) ?? true
         case "*", "~", "`", ")": true
         default: false
         }
@@ -39,7 +38,7 @@ extension MarkdownTrigger {
     ///   - prefix: the paragraph's text from its start up to the caret.
     public static func completed(by typed: Character, after prefix: String) -> MarkdownTrigger? {
         switch typed {
-        case " ": lineTrigger(prefix)
+        case " ": lineMarkers[prefix]
         case "*": delimited(prefix, by: "**", as: .bold) ?? delimited(prefix, by: "*", as: .italic)
         case "~": delimited(prefix, by: "~~", as: .strikethrough)
         case "`": delimited(prefix, by: "`", as: .highlight)
@@ -48,19 +47,12 @@ extension MarkdownTrigger {
         }
     }
 
-    private static func lineTrigger(_ prefix: String) -> MarkdownTrigger? {
-        let marker = 0..<prefix.utf16.count
-        return switch prefix {
-        case "#": .paragraph(.title, marker: marker)
-        case "##": .paragraph(.heading, marker: marker)
-        case "###": .paragraph(.subheading, marker: marker)
-        case "[]", "[ ]": .paragraph(.checklist(checked: false), marker: marker)
-        case "[x]", "[X]": .paragraph(.checklist(checked: true), marker: marker)
-        case "```": .paragraph(.monostyled, marker: marker)
-        case ">": .paragraph(.blockQuote, marker: marker)
-        default: nil
-        }
-    }
+    private static let lineMarkers: [String: MarkdownTrigger] = [
+        "#": .paragraph(.title), "##": .paragraph(.heading), "###": .paragraph(.subheading),
+        "[]": .paragraph(.checklist), "[ ]": .paragraph(.checklist), "[x]": .checkedItem, "[X]": .checkedItem,
+        "```": .paragraph(.monostyled), ">": .paragraph(.blockQuote),
+    ]
+    private static let lineMarkerEnds = Set(lineMarkers.keys.compactMap(\.last))
 
     /// Matches `<delimiter>content<delimiter>` where the closing delimiter lacks
     /// only its last character, the one being typed.
@@ -97,8 +89,8 @@ extension MarkdownTrigger {
         let name = match.1
         return .inline(
             .link(url),
-            source: offset(of: match.range.lowerBound, in: prefix)..<prefix.utf16.count,
-            content: offset(of: name.startIndex, in: prefix)..<offset(of: name.endIndex, in: prefix)
+            source: match.range.lowerBound.utf16Offset(in: prefix)..<prefix.utf16.count,
+            content: name.startIndex.utf16Offset(in: prefix)..<name.endIndex.utf16Offset(in: prefix)
         )
     }
 
@@ -109,10 +101,6 @@ extension MarkdownTrigger {
         }
         guard text.contains("."), !text.hasPrefix(".") else { return nil }
         return URL(string: "https://" + text)
-    }
-
-    private static func offset(of index: String.Index, in text: String) -> Int {
-        text.utf16.distance(from: text.startIndex, to: index)
     }
 
     private static func isSpace(_ unit: UInt16) -> Bool {

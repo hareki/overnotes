@@ -6,14 +6,14 @@ import Observation
 @MainActor @Observable
 final class NotesAccess {
     private(set) var isAllowed = check()
+    @ObservationIgnored private var activation: NotificationCenter.ObservationToken?
 
     /// Checks again whenever the user switches apps, as they do when they come back
     /// from System Settings: macOS announces no change itself.
     init() {
-        NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refresh() }
+        let workspace = NSWorkspace.shared
+        activation = workspace.notificationCenter.addObserver(of: workspace, for: .didActivateApplication) {
+            [weak self] _ in self?.refresh()
         }
     }
 

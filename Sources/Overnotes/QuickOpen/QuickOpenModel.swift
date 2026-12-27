@@ -30,9 +30,10 @@ final class QuickOpenModel {
 
     var selected: SearchResult? { results.first { $0.id == selection } }
 
-    /// Loads the notes and keeps up with what Notes saves until `stop`.
+    /// Loads the notes and keeps up with what Notes saves until `stop`. The store sets
+    /// to work at once, while the caller builds the panel.
     func start() {
-        following = Task { await followNotes() }
+        following = Task.immediate { await followNotes() }
     }
 
     /// Drops what is under way, including a Return that still waits for results.

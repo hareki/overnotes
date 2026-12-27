@@ -7,7 +7,6 @@ import OvernotesCore
 @MainActor
 final class QuickOpenController: NSObject, NSWindowDelegate {
     private let preferences: Preferences
-    private let database: URL
     private let didOpen: (NoteDestination) async -> Void
     private let openSettings: () -> Void
     private var panel: GlassPanel?
@@ -20,23 +19,23 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
     ///   - openSettings: Runs for the gear button, after the panel closed.
     init(
         preferences: Preferences,
-        database: URL = NoteStore.notesDatabase,
         didOpen: @escaping (NoteDestination) async -> Void,
         openSettings: @escaping () -> Void
     ) {
         self.preferences = preferences
-        self.database = database
         self.didOpen = didOpen
         self.openSettings = openSettings
     }
 
     /// - Parameter openNote: The identifier of the note that Notes shows now. It is
-    ///   listed last, so that Return goes back to the note before it.
-    func toggle(over screen: NSScreen?, openNote: String?) {
+    ///   listed last, so that Return goes back to the note before it. Finding it takes
+    ///   a while, which closing the panel can do without.
+    func toggle(over screen: NSScreen?, openNote: @autoclosure () -> String?) {
         guard panel == nil else { return close() }
-        let model = QuickOpenModel(store: NoteStore(url: database), openNote: openNote) { [weak self] in
+        let model = QuickOpenModel(store: NoteStore(), openNote: openNote()) { [weak self] in
             self?.open($0)
         }
+        model.start()
         let panel = GlassPanel(takesKeyFocus: true, content: QuickOpenView(
             model: model,
             close: { [weak self] in self?.close() },
@@ -46,11 +45,9 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
             }))
         panel.delegate = self
         panel.center(over: screen ?? .main)
-        panel.isAnimated = preferences.showsAnimations
-        panel.appear { panel.makeKeyAndOrderFront(nil) }
+        panel.appear(animated: preferences.showsAnimations)
         self.panel = panel
         self.model = model
-        model.start()
     }
 
     func close() {
@@ -71,7 +68,7 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
         isOpening = true
         // Looks closed at once, but catches what is typed before the note appears.
         // Notes would put it into the note it still shows.
-        panel.fade(to: 0, over: panel.isAnimated ? 0.12 : 0)
+        panel.fade(to: 0, over: 0.12)
         Task {
             if (try? await NSWorkspace.shared.open(destination.url, configuration: .init())) != nil {
                 await didOpen(destination)

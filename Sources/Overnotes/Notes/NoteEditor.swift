@@ -19,18 +19,17 @@ struct NoteEditor {
     /// The editor in the front window, whether or not it has focus.
     init?(shownIn application: AXUIElement) {
         func search(_ element: AXUIElement, depth: Int) -> NoteEditor? {
-            if let editor = NoteEditor(element) { return editor }
+            let role = element.role
+            if role == kAXTextAreaRole, let editor = NoteEditor(element) { return editor }
             // Notes and folders are listed in these. They can be long, and hold no editor.
             let lists = [kAXOutlineRole, kAXTableRole, kAXListRole]
-            guard depth > 0, !lists.contains(element.role ?? "") else { return nil }
+            guard depth > 0, !lists.contains(role ?? "") else { return nil }
             for child in element.children {
                 if let editor = search(child, depth: depth - 1) { return editor }
             }
             return nil
         }
-        guard let window: AXUIElement = application.value(kAXFocusedWindowAttribute),
-              let editor = search(window, depth: 6)
-        else { return nil }
+        guard let window = application.focusedWindow, let editor = search(window, depth: 6) else { return nil }
         self = editor
     }
 
@@ -44,7 +43,6 @@ struct NoteEditor {
     }
 
     var selection: Range<Int>? { element.range(kAXSelectedTextRangeAttribute) }
-    var length: Int? { element.value(kAXNumberOfCharactersAttribute) }
 
     /// True while an input method is still composing the word at the caret.
     var isComposing: Bool { !(element.range("AXTextInputMarkedRange")?.isEmpty ?? true) }
@@ -60,8 +58,19 @@ struct NoteEditor {
         return String(text[text.index(after: lineBreak)...])
     }
 
+    /// The text with its styles. Links have their URL, where Notes only names the
+    /// element that knows it.
     func attributedText(in range: Range<Int>) -> NSAttributedString? {
-        element.value(kAXAttributedStringForRangeParameterizedAttribute, for: range.axValue)
+        guard let described: NSAttributedString = element.value(
+            kAXAttributedStringForRangeParameterizedAttribute, for: range.axValue)
+        else { return nil }
+        let text = NSMutableAttributedString(attributedString: described)
+        let all = NSRange(location: 0, length: described.length)
+        described.enumerateAttribute(.accessibilityLink, in: all) { link, range, _ in
+            guard let url = link.flatMap(AXUIElement.cast)?.value(kAXURLAttribute, as: URL.self) else { return }
+            text.addAttribute(.accessibilityLink, value: url, range: range)
+        }
+        return text
     }
 
     /// Whether all of `range` looks the same. Works in block quotes too, where
@@ -94,7 +103,5 @@ struct NoteEditor {
     }
 
     /// The part of the screen that shows the note, measured like `bounds(of:)`.
-    var visibleFrame: CGRect? {
-        element.value(kAXParentAttribute, as: AXUIElement.self)?.value("AXFrame", as: AXValue.self)?.rect
-    }
+    var visibleFrame: CGRect? { element.value(kAXParentAttribute, as: AXUIElement.self)?.frame }
 }

@@ -4,9 +4,14 @@ import Foundation
 /// protobuf with one long string and the runs of formatting that cover it.
 public struct NoteBody: Equatable, Sendable {
     public struct Paragraph: Equatable, Sendable {
+        /// Raw values are the ones Notes stores.
+        public enum Style: UInt64, Sendable {
+            case title = 0, heading, subheading, body, monostyled
+            case bulleted = 100, dashed, numbered, checklist
+        }
         public enum Alignment: UInt64, Sendable { case natural, center, right, justified }
 
-        public var style = PastedParagraph.Style.body
+        public var style = Style.body
         public var alignment = Alignment.natural
         public var indent = 0
         public var isQuote = false
@@ -90,7 +95,7 @@ public struct NoteBody: Equatable, Sendable {
 
 extension NoteBody.Paragraph {
     fileprivate init(_ message: ProtobufMessage?, in list: inout ListCounter) throws {
-        style = message?.integer(1).flatMap(PastedParagraph.Style.init) ?? .body
+        style = message?.integer(1).flatMap(Style.init) ?? .body
         alignment = message?.integer(2).flatMap(Alignment.init) ?? .natural
         indent = Int(min(message?.integer(4) ?? 0, 16))
         isChecked = try message?.message(5)?.integer(2) == 1
@@ -134,7 +139,7 @@ extension NoteBody.Span {
 private struct ListCounter {
     private var counts: [Int?] = []
 
-    mutating func number(for style: PastedParagraph.Style, indent: Int, first: Int?) -> Int? {
+    mutating func number(for style: NoteBody.Paragraph.Style, indent: Int, first: Int?) -> Int? {
         switch style {
         case .title, .heading, .subheading, .body, .monostyled:
             counts = []

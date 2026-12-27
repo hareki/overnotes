@@ -16,7 +16,7 @@ final class NotesMenu {
     /// were clicked while dimmed.
     func perform(_ command: NotesCommand) {
         if let item = items[command], run(item) { return }
-        items[command] = menuBar.flatMap { find(command, in: $0) }
+        items[command] = find([command])[command]
         _ = items[command].map(run)
     }
 
@@ -32,15 +32,11 @@ final class NotesMenu {
     /// Settings.
     /// Empty when Notes does not answer.
     func shortcuts() -> [NotesCommand: Shortcut] {
-        guard let menuBar else { return [:] }
         let layout = KeyboardLayout.current
-        var shortcuts: [NotesCommand: Shortcut] = [:]
-        for command in NotesCommand.allCases {
-            guard let item = find(command, in: menuBar) else { continue }
-            items[command] = item
-            shortcuts[command] = Shortcut(of: item, on: layout)
-        }
-        return shortcuts
+        items = find(NotesCommand.allCases)
+        // One menu that did not answer would leave out all of its commands.
+        guard [.paste, .body, .bold].allSatisfy({ items[$0] != nil }) else { return [:] }
+        return items.compactMapValues { Shortcut(of: $0, on: layout) }
     }
 
     func title(ofCommandWith shortcut: Shortcut) -> String? {
@@ -59,12 +55,24 @@ final class NotesMenu {
 
     private var menuBar: AXUIElement? { application.value(kAXMenuBarAttribute) }
 
-    private func find(_ command: NotesCommand, in menuBar: AXUIElement) -> AXUIElement? {
-        command.menuPath.reduce(menuBar as AXUIElement?) { parent, title in
-            guard let parent else { return nil }
-            let entries = parent.children.flatMap { $0.role == kAXMenuRole ? $0.children : [$0] }
-            return entries.first { $0.value(kAXTitleAttribute) == title }
+    /// Lists every menu only once, because each title is a question to Notes.
+    private func find(_ commands: [NotesCommand]) -> [NotesCommand: AXUIElement] {
+        var menus: [[String]: [String: AXUIElement]] = [:]
+        func item(at path: [String]) -> AXUIElement? {
+            guard let title = path.last else { return menuBar }
+            let parent = Array(path.dropLast())
+            let entries = menus[parent] ?? item(at: parent).map(Self.entries) ?? [:]
+            menus[parent] = entries
+            return entries[title]
         }
+        return commands.reduce(into: [:]) { $0[$1] = item(at: $1.menuPath) }
+    }
+
+    private static func entries(of parent: AXUIElement) -> [String: AXUIElement] {
+        let entries = parent.children.flatMap { $0.role == kAXMenuRole ? $0.children : [$0] }
+        return Dictionary(entries.compactMap { entry in
+            entry.value(kAXTitleAttribute, as: String.self).map { ($0, entry) }
+        }) { first, _ in first }
     }
 }
 
@@ -83,6 +91,9 @@ extension Shortcut {
 }
 
 extension NotesCommand {
+    /// What the menu item says, without the dots that announce a dialog.
+    var name: String { menuPath.last!.replacing("…", with: "") }
+
     fileprivate var menuPath: [String] {
         switch self {
         case .title: ["Format", "Title"]

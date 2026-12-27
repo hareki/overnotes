@@ -13,15 +13,14 @@ final class SelectionObserver {
     private let onChange: () -> Void
     private var observer: AXObserver!
 
-    init?(pid: pid_t, onChange: @escaping () -> Void) {
+    init?(application: AXUIElement, onChange: @escaping () -> Void) {
         self.onChange = onChange
-        let created = AXObserverCreate(pid, { _, _, _, context in
+        let created = AXObserverCreate(application.pid, { _, _, _, context in
             let observer = Unmanaged<SelectionObserver>.fromOpaque(context!).takeUnretainedValue()
             MainActor.assumeIsolated { observer.onChange() }
         }, &observer)
         guard created == .success else { return nil }
 
-        let application = AXUIElementCreateApplication(pid)
         let context = Unmanaged.passUnretained(self).toOpaque()
         for notification in Self.notifications {
             AXObserverAddNotification(observer, application, notification as CFString, context)

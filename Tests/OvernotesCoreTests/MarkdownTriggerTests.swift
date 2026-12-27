@@ -15,21 +15,22 @@ private func firstTrigger(typing text: String) -> MarkdownTrigger? {
 
 private func content(of trigger: MarkdownTrigger?, in text: String) -> String? {
     guard case .inline(_, _, let content) = trigger else { return nil }
-    return String(decoding: Array(text.utf16)[content], as: UTF16.self)
+    return text.substring(utf16: content)
 }
 
 @Suite struct LineTriggers {
     @Test(arguments: [
-        ("# ", ParagraphStyle.title),
-        ("## ", .heading),
-        ("### ", .subheading),
-        ("[] ", .checklist(checked: false)),
-        ("[x] ", .checklist(checked: true)),
-        ("``` ", .monostyled),
-        ("> ", .blockQuote),
+        ("# ", MarkdownTrigger.paragraph(.title)),
+        ("## ", .paragraph(.heading)),
+        ("### ", .paragraph(.subheading)),
+        ("[] ", .paragraph(.checklist)),
+        ("[ ] ", .paragraph(.checklist)),
+        ("[x] ", .checkedItem),
+        ("``` ", .paragraph(.monostyled)),
+        ("> ", .paragraph(.blockQuote)),
     ])
-    func markerFollowedBySpace(text: String, style: ParagraphStyle) {
-        #expect(firstTrigger(typing: text) == .paragraph(style, marker: 0..<(text.utf16.count - 1)))
+    func markerFollowedBySpace(text: String, trigger: MarkdownTrigger) {
+        #expect(firstTrigger(typing: text) == trigger)
     }
 
     @Test(arguments: ["a # ", "#### ", "#", "[y] ", "--- ", "1 > "])

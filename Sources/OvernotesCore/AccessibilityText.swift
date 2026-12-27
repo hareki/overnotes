@@ -1,6 +1,4 @@
 import AppKit
-import ApplicationServices
-import OvernotesCore
 
 /// Inline styles of text that Notes describes through Accessibility.
 extension StyledRun {
@@ -16,36 +14,20 @@ extension StyledRun {
 
     init(_ text: String, attributes: [NSAttributedString.Key: Any], inHeading: Bool) {
         self.init(text)
-        let font = (attributes[.accessibilityFontKey] as? [String: Any])?["AXFontName"] as? String ?? ""
+        let font = (attributes[.accessibilityFont] as? [String: Any])?["AXFontName"] as? String ?? ""
         italic = font.contains("Italic") || font.contains("Oblique")
         // Italics replace the heading's own weight, so there bold has to be spelled out.
         bold = (font.contains("Bold") || font.contains("Emphasized")) && (!inHeading || italic)
         underline = (attributes[.accessibilityUnderline] as? Int ?? 0) != 0
         strikethrough = attributes[.accessibilityStrikethrough] as? Bool ?? false
-        if let link = attributes[.accessibilityLink] {
-            self.link = AXUIElement.cast(link)?.value(kAXURLAttribute, as: URL.self)
-        }
+        link = attributes[.accessibilityLink] as? URL
         highlight = Highlight(styleName: attributes[.accessibilityStyleName] as? String ?? "")
     }
 }
 
-extension AXUIElement {
-    fileprivate static func cast(_ value: Any) -> AXUIElement? {
-        let object = value as CFTypeRef
-        guard CFGetTypeID(object) == AXUIElementGetTypeID() else { return nil }
-        return (object as! AXUIElement)
-    }
-}
-
 extension NSAttributedString.Key {
-    static let accessibilityFontKey = NSAttributedString.Key("AXFont")
-    static let accessibilityUnderline = NSAttributedString.Key("AXUnderline")
-    static let accessibilityStrikethrough = NSAttributedString.Key("AXStrikethrough")
-    static let accessibilityLink = NSAttributedString.Key("AXLink")
     /// The paragraph style's name, then ", <Color> highlight" if highlighted.
     static let accessibilityStyleName = NSAttributedString.Key("AXStyleName")
-    static let accessibilityAlignment = NSAttributedString.Key("AXATextAlignmentValue")
-    static let accessibilityListPrefix = NSAttributedString.Key("AXListItemPrefix")
 }
 
 extension StyledRun.Highlight {
@@ -58,16 +40,27 @@ extension StyledRun.Highlight {
     }
 }
 
-/// What Accessibility tells about the paragraph a character belongs to.
+/// What Accessibility tells about the paragraph that a text starts in.
 struct ParagraphDescription {
-    let styleName: String
-    let listPrefix: String
+    let style: NotesCommand?
     let alignment: NotesCommand
 
-    init(_ attributes: [NSAttributedString.Key: Any]) {
-        styleName = attributes[.accessibilityStyleName] as? String ?? ""
-        listPrefix = (attributes[.accessibilityListPrefix] as? NSAttributedString)?.string
-            ?? attributes[.accessibilityListPrefix] as? String ?? ""
+    /// - Parameter text: nil for a block quote, the only text Notes fails to describe.
+    init(of text: NSAttributedString?) {
+        guard let text, text.length > 0 else {
+            style = .blockQuote
+            alignment = .alignLeft
+            return
+        }
+        let attributes = text.attributes(at: 0, effectiveRange: nil)
+        let styleName = attributes[.accessibilityStyleName] as? String ?? ""
+        let listPrefix = (attributes[.accessibilityListItemPrefix] as? NSAttributedString)?.string
+            ?? attributes[.accessibilityListItemPrefix] as? String ?? ""
+        style = if listPrefix.isEmpty {
+            Self.styles.first { styleName.hasPrefix($0.name) }?.command
+        } else {
+            Self.lists.first { listPrefix.hasPrefix($0.name) }?.command ?? .numberedList
+        }
         // Not the values of `NSTextAlignment`, which has center and right swapped.
         alignment = switch attributes[.accessibilityAlignment] as? Int {
         case 1: .alignRight
@@ -77,9 +70,13 @@ struct ParagraphDescription {
         }
     }
 
-    var isHeading: Bool {
-        ["Title", "Heading", "Subheading"].contains { styleName.hasPrefix($0) }
-    }
-    var isMonostyled: Bool { styleName.hasPrefix("Fixed width") }
-    var isChecklist: Bool { listPrefix.hasPrefix("checklist") }
+    var isHeading: Bool { style == .title || style == .heading || style == .subheading }
+
+    private static let styles: [(name: String, command: NotesCommand)] = [
+        ("Title", .title), ("Heading", .heading), ("Subheading", .subheading), ("Body", .body),
+        ("Fixed width", .monostyled),
+    ]
+    private static let lists: [(name: String, command: NotesCommand)] = [
+        ("checklist", .checklist), ("dash", .dashedList), ("bullet", .bulletedList),
+    ]
 }

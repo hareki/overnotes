@@ -18,23 +18,30 @@ extension AXUIElement {
         value(attribute, as: AXValue.self)?.range
     }
 
-    @discardableResult
-    func set(_ attribute: String, to value: CFTypeRef) -> Bool {
-        AXUIElementSetAttributeValue(self, attribute as CFString, value) == .success
+    func set(_ attribute: String, to value: CFTypeRef) {
+        AXUIElementSetAttributeValue(self, attribute as CFString, value)
     }
 
-    @discardableResult
     func press() -> Bool {
         AXUIElementPerformAction(self, kAXPressAction as CFString) == .success
     }
 
     var children: [AXUIElement] { value(kAXChildrenAttribute) ?? [] }
     var role: String? { value(kAXRoleAttribute) }
+    var focusedWindow: AXUIElement? { value(kAXFocusedWindowAttribute) }
+    /// On screen, with the origin at the top left of the main display.
+    var frame: CGRect? { value("AXFrame", as: AXValue.self)?.rect }
 
     var pid: pid_t {
         var pid: pid_t = 0
         AXUIElementGetPid(self, &pid)
         return pid
+    }
+
+    static func cast(_ value: Any) -> AXUIElement? {
+        let object = value as CFTypeRef
+        guard CFGetTypeID(object) == AXUIElementGetTypeID() else { return nil }
+        return (object as! AXUIElement)
     }
 }
 

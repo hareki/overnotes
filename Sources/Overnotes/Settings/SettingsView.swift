@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Bindable var preferences: Preferences
     let hotKey: ScopedHotKey
     let access: NotesAccess
+    /// The title of the Notes command with this shortcut, if there is one.
     let notesCommand: (Shortcut) -> String?
 
     @ViewState private var isRecording = false

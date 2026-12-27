@@ -7,11 +7,11 @@ import AppKit
 @MainActor
 final class NotesLifetime {
     /// Notes from the moment it starts, even if it is still launching.
-    private(set) var notes: NSRunningApplication?
+    private var notes: NSRunningApplication?
 
-    private let bundleIdentifier: String
     private let onAttach: (NSRunningApplication) -> Void
     private let onDetach: () -> Void
+    private var observers: [NotificationCenter.ObservationToken] = []
     private var launching: NSKeyValueObservation?
     private var exit: (any DispatchSourceProcess)?
     private var departure: Task<Void, Never>?
@@ -19,37 +19,28 @@ final class NotesLifetime {
     /// - Parameters:
     ///   - onAttach: Notes has finished launching.
     ///   - onDetach: Notes has quit. Called only after `onAttach`.
-    init(
-        bundleIdentifier: String = NotesApp.bundleIdentifier,
-        onAttach: @escaping (NSRunningApplication) -> Void,
-        onDetach: @escaping () -> Void
-    ) {
-        self.bundleIdentifier = bundleIdentifier
+    init(onAttach: @escaping (NSRunningApplication) -> Void, onDetach: @escaping () -> Void) {
         self.onAttach = onAttach
         self.onDetach = onDetach
     }
 
     func start() {
-        observe(NSWorkspace.didLaunchApplicationNotification, from: NSWorkspace.shared.notificationCenter) {
-            $0.findNotes()
-        }
-        observe(NSWindow.willCloseNotification, from: .default) { $0.leaveSoon() }
+        let workspace = NSWorkspace.shared
+        observers = [
+            workspace.notificationCenter.addObserver(of: workspace, for: .didLaunchApplication) {
+                [weak self] _ in self?.findNotes()
+            },
+            NotificationCenter.default.addObserver(of: NSWindow.self, for: .willClose) {
+                [weak self] _ in self?.leaveSoon()
+            },
+        ]
         findNotes()
         leaveSoon(after: .seconds(10))
     }
 
-    private func observe(
-        _ name: Notification.Name, from center: NotificationCenter,
-        then act: @escaping @MainActor (NotesLifetime) -> Void
-    ) {
-        center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { if let self { act(self) } }
-        }
-    }
-
     private func findNotes() {
         guard notes == nil,
-              let found = NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier)
+              let found = NSRunningApplication.runningApplications(withBundleIdentifier: NotesApp.bundleIdentifier)
                   .first(where: { !$0.isTerminated })
         else { return }
         notes = found

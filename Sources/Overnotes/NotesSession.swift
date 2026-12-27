@@ -1,4 +1,5 @@
 import AppKit
+import Observation
 import OvernotesCore
 
 /// Everything Overnotes does inside Notes, for as long as one run of Notes lasts.
@@ -12,8 +13,9 @@ final class NotesSession {
     private let preferences: Preferences
     private var shortcuts: [NotesCommand: Shortcut] = [:]
     private var formatter: MarkdownFormatter?
-    private var toolbar: SelectionToolbarController?
-    private var activations: [any NSObjectProtocol] = []
+    private let toolbar: SelectionToolbarController
+    private var activations: [NotificationCenter.ObservationToken] = []
+    private var following: ObservationTracking.Token?
     private var retry: Task<Void, Never>?
 
     init(process: NSRunningApplication, preferences: Preferences) {
@@ -22,40 +24,37 @@ final class NotesSession {
         application = AXUIElementCreateApplication(process.processIdentifier)
         AXUIElementSetMessagingTimeout(application, 1)
         menu = NotesMenu(application: application)
+        toolbar = SelectionToolbarController(application: application, menu: menu, preferences: preferences)
 
-        let center = NSWorkspace.shared.notificationCenter
-        activations = [NSWorkspace.didActivateApplicationNotification, NSWorkspace.didDeactivateApplicationNotification]
-            .map { name in
-                center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.update() }
-                }
-            }
+        let workspace = NSWorkspace.shared, center = workspace.notificationCenter
+        activations = [
+            center.addObserver(of: workspace, for: .didActivateApplication) { [weak self] _ in self?.update() },
+            center.addObserver(of: workspace, for: .didDeactivateApplication) { [weak self] _ in self?.update() },
+        ]
+        following = withContinuousObservation(options: .didSet) { [weak self] _ in self?.update() }
         update()
     }
 
     isolated deinit {
-        activations.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
         retry?.cancel()
         formatter?.stop()
-        toolbar?.stop()
+        toolbar.stop()
     }
 
-    /// Switches the features on or off. Call when the preferences change.
-    func update() {
+    /// Switches the features on or off.
+    private func update() {
         let isActive = NSWorkspace.shared.frontmostApplication == process
-        if isActive, preferences.formatsMarkdown {
+        // Asks for the preference first: only one that is read here is followed.
+        if preferences.formatsMarkdown, isActive {
             startFormatter()
         } else {
             formatter?.stop()
             formatter = nil
         }
-        if isActive, preferences.showsSelectionToolbar {
-            let toolbar = toolbar ?? SelectionToolbarController(
-                application: application, menu: menu, preferences: preferences)
-            self.toolbar = toolbar
-            toolbar.start(pid: process.processIdentifier)
+        if preferences.showsSelectionToolbar, isActive {
+            toolbar.start()
         } else {
-            toolbar?.stop()
+            toolbar.stop()
         }
     }
 
@@ -76,16 +75,17 @@ final class NotesSession {
 
     // MARK: For Quick Open and Settings
 
-    func dismissToolbar() { toolbar?.dismiss() }
+    func dismissToolbar() { toolbar.dismiss() }
 
-    var shownNote: String? { NoteEditor(shownIn: application)?.noteIdentifier }
+    /// The note in the front window. Most of the time it has the focus, which saves a
+    /// search through the window.
+    var shownNote: String? {
+        (NoteEditor(focusedIn: application) ?? NoteEditor(shownIn: application))?.noteIdentifier
+    }
 
     /// The screen that Notes' front window is on.
     var screen: NSScreen? {
-        guard let window: AXUIElement = application.value(kAXFocusedWindowAttribute),
-              let frame = window.value("AXFrame", as: AXValue.self)?.rect?.flippedForAppKit
-        else { return nil }
-        return .showing(frame)
+        application.focusedWindow?.frame.flatMap { .showing($0.flippedForAppKit) }
     }
 
     /// Puts the caret in a note that Notes is about to show.

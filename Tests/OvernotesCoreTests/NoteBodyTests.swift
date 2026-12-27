@@ -23,7 +23,7 @@ import Testing
         L4Id1WaXfTG6a8BQ4MAINAccpxvL1ifOEPKNb7lRLbBIcqaAlAgXr29qXk6+blBqemlOYhHQxAmOAForql1IBQAA
         """
 
-    private typealias Style = PastedParagraph.Style
+    private typealias Style = NoteBody.Paragraph.Style
 
     @Test func readsWhatNotesWrites() throws {
         let data = try #require(Data(base64Encoded: Self.encodedByNotes, options: .ignoreUnknownCharacters))
@@ -99,12 +99,12 @@ import Testing
 /// One run of a made-up note body.
 struct Run {
     let text: String
-    let style: PastedParagraph.Style
+    let style: NoteBody.Paragraph.Style
     let indent: UInt64
     let attachment: (identifier: String, type: String)?
 
     init(
-        _ text: String, _ style: PastedParagraph.Style, indent: UInt64 = 0,
+        _ text: String, _ style: NoteBody.Paragraph.Style, indent: UInt64 = 0,
         attachment: (identifier: String, type: String)? = nil
     ) {
         self.text = text
@@ -114,13 +114,16 @@ struct Run {
     }
 
     static func compress(_ runs: [Run]) -> Data {
+        document(message { string in
+            string.write(Data(runs.map(\.text).joined().utf8), field: 2)
+            for run in runs { string.write(run.encoded, field: 5) }
+        })
+    }
+
+    /// Wraps text and its runs up the way Notes stores a note.
+    static func document(_ string: Data) -> Data {
         gzip(message { document in
-            document.write(message { version in
-                version.write(message { string in
-                    string.write(Data(runs.map(\.text).joined().utf8), field: 2)
-                    for run in runs { string.write(run.encoded, field: 5) }
-                }, field: 3)
-            }, field: 2)
+            document.write(message { $0.write(string, field: 3) }, field: 2)
         })
     }
 

@@ -8,7 +8,7 @@ struct NoteBodyView: View {
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(noteBody.paragraphs.enumerated()), id: \.offset) { ParagraphView(paragraph: $1) }
+            ForEach(noteBody.paragraphs.enumerated(), id: \.offset) { ParagraphView(paragraph: $1) }
         }
     }
 }
@@ -23,7 +23,7 @@ private struct ParagraphView: View {
                 if !paragraph.spans.isEmpty || paragraph.attachments.isEmpty {
                     text
                 }
-                ForEach(Array(paragraph.attachments.enumerated()), id: \.offset) { AttachmentView(type: $1) }
+                ForEach(paragraph.attachments.enumerated(), id: \.offset) { AttachmentView(type: $1) }
             }
             .frame(maxWidth: .infinity, alignment: Alignment(horizontal: horizontalAlignment, vertical: .center))
         }

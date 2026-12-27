@@ -4,7 +4,6 @@ import SwiftUI
 @MainActor @Observable
 final class SelectionToolbarModel {
     var styles = SelectionStyles()
-    @ObservationIgnored var perform: (NotesCommand) -> Void = { _ in }
 }
 
 struct SelectionToolbar: View {
@@ -12,19 +11,20 @@ struct SelectionToolbar: View {
     static let margin: CGFloat = 24
 
     let model: SelectionToolbarModel
+    let perform: (NotesCommand) -> Void
 
     var body: some View {
         HStack(spacing: 0) {
-            button(.showWritingTools, "Show Writing Tools", "apple.writing.tools")
+            button(.showWritingTools, "apple.writing.tools")
             Divider().frame(height: 18).padding(.horizontal, 4)
             menu("Paragraph Style", "textformat.alt", groups: Self.paragraphStyles, current: model.styles.paragraph)
-            button(.bold, "Bold", "bold")
-            button(.italic, "Italic", "italic")
-            button(.underline, "Underline", "underline")
-            button(.strikethrough, "Strikethrough", "strikethrough")
-            button(.addLink, "Add Link", "link")
+            button(.bold, "bold")
+            button(.italic, "italic")
+            button(.underline, "underline")
+            button(.strikethrough, "strikethrough")
+            button(.addLink, "link")
             menu("Alignment", alignmentSymbol, groups: [Self.alignments], current: model.styles.alignment)
-            button(.checklist, "Checklist", "checklist")
+            button(.checklist, "checklist")
         }
         .padding(.horizontal, 4)
         .frame(height: 36)
@@ -33,23 +33,23 @@ struct SelectionToolbar: View {
         .fixedSize()
     }
 
-    private func button(_ command: NotesCommand, _ name: String, _ symbol: String) -> some View {
-        Button { model.perform(command) } label: { Image(systemName: symbol) }
+    private func button(_ command: NotesCommand, _ symbol: String) -> some View {
+        Button { perform(command) } label: { Image(systemName: symbol) }
             .buttonStyle(ToolbarButtonStyle(isOn: isOn(command)))
-            .help(name)
-            .accessibilityLabel(name)
+            .help(command.name)
+            .accessibilityLabel(command.name)
     }
 
     private func menu(
-        _ name: String, _ symbol: String, groups: [[MenuEntry]], current: NotesCommand?
+        _ name: String, _ symbol: String, groups: [[NotesCommand]], current: NotesCommand?
     ) -> some View {
         Menu {
-            ForEach(groups, id: \.first?.name) { group in
+            ForEach(groups, id: \.self) { group in
                 Section {
-                    ForEach(group, id: \.name) { entry in
-                        Toggle(entry.name, isOn: .init(
-                            get: { entry.command == current },
-                            set: { isOn in model.perform(isOn ? entry.command : entry.opposite) }))
+                    ForEach(group, id: \.self) { command in
+                        Toggle(command.name, isOn: .init(
+                            get: { command == current },
+                            set: { isOn in perform(isOn ? command : command.opposite) }))
                     }
                 }
             }
@@ -76,35 +76,24 @@ struct SelectionToolbar: View {
         }
     }
 
-    private struct MenuEntry {
-        let command: NotesCommand
-        let name: String
-        /// Runs when the entry is chosen while it is checked.
-        var opposite = NotesCommand.body
+    private static let paragraphStyles: [[NotesCommand]] = [
+        [.title, .heading, .subheading, .body, .monostyled],
+        [.bulletedList, .dashedList, .numberedList],
+        [.blockQuote],
+    ]
+
+    private static let alignments: [NotesCommand] = [.alignLeft, .alignCenter, .alignRight, .justify]
+}
+
+extension NotesCommand {
+    /// Runs when the command is chosen in a menu that shows it checked.
+    fileprivate var opposite: NotesCommand {
+        switch self {
+        case .alignLeft, .alignCenter, .alignRight, .justify: .alignLeft
+        case .blockQuote: .blockQuote
+        default: .body
+        }
     }
-
-    private static let paragraphStyles: [[MenuEntry]] = [
-        [
-            .init(command: .title, name: "Title"),
-            .init(command: .heading, name: "Heading"),
-            .init(command: .subheading, name: "Subheading"),
-            .init(command: .body, name: "Body"),
-            .init(command: .monostyled, name: "Monostyled"),
-        ],
-        [
-            .init(command: .bulletedList, name: "Bulleted List"),
-            .init(command: .dashedList, name: "Dashed List"),
-            .init(command: .numberedList, name: "Numbered List"),
-        ],
-        [.init(command: .blockQuote, name: "Block Quote", opposite: .blockQuote)],
-    ]
-
-    private static let alignments: [MenuEntry] = [
-        .init(command: .alignLeft, name: "Align Left", opposite: .alignLeft),
-        .init(command: .alignCenter, name: "Center", opposite: .alignLeft),
-        .init(command: .alignRight, name: "Align Right", opposite: .alignLeft),
-        .init(command: .justify, name: "Justify", opposite: .alignLeft),
-    ]
 }
 
 private struct ToolbarButtonStyle: ButtonStyle {

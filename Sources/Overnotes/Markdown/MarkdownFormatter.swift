@@ -86,40 +86,11 @@ final class MarkdownFormatter: @unchecked Sendable {
     }
 
     private func conversion(for trigger: MarkdownTrigger, on line: Line) -> Conversion? {
-        let prefix = line.prefix
-        let start = line.caret - prefix.utf16.count
-        // Notes fails to describe block quotes, and only those.
-        let attributed = line.editor.attributedText(in: start..<line.caret)
-        let paragraph = attributed.map { $0.attributes(at: 0, effectiveRange: nil) }
-        let style = paragraph.map(ParagraphDescription.init)
-        if style?.isMonostyled == true { return nil }
-
-        switch trigger {
-        // These commands are switches: using them again would remove the style.
-        case .paragraph(.checklist(checked: false), let marker) where style?.isChecklist == true:
-            return Conversion(dropping: marker, after: prefix)
-        case .paragraph(.blockQuote, let marker) where style == nil:
-            return Conversion(dropping: marker, after: prefix)
-        case .paragraph: return Conversion(trigger, after: prefix)
-
-        case .inline(_, let source, let range):
-            let text = prefix.substring(utf16: range)
-            // Attachments, mentions and tags would be lost.
-            guard !text.contains("\u{FFFC}") else { return nil }
-            guard let attributed, let style else {
-                // Without a description, only plain content can be put back as it was.
-                let absolute = start + source.lowerBound..<start + source.upperBound
-                guard line.editor.isUniform(absolute) else { return nil }
-                return Conversion(trigger, after: prefix, content: [StyledRun(text)])
-            }
-            let marker = attributed.attributes(at: source.lowerBound, effectiveRange: nil)
-            return Conversion(
-                trigger, after: prefix,
-                surrounding: StyledRun("", attributes: marker, inHeading: style.isHeading),
-                inHeading: style.isHeading,
-                content: StyledRun.runs(
-                    in: attributed.attributedSubstring(from: NSRange(range)), inHeading: style.isHeading))
-        }
+        let start = line.caret - line.prefix.utf16.count
+        return Conversion(
+            trigger, after: line.prefix,
+            describedAs: line.editor.attributedText(in: start..<line.caret),
+            isUniform: { line.editor.isUniform(start + $0.lowerBound..<start + $0.upperBound) })
     }
 
     private func keyPresses(for conversion: Conversion, typed: CGEvent) -> [CGEvent]? {
