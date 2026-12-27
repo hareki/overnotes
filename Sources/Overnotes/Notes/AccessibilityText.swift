@@ -68,10 +68,11 @@ struct ParagraphDescription {
         styleName = attributes[.accessibilityStyleName] as? String ?? ""
         listPrefix = (attributes[.accessibilityListPrefix] as? NSAttributedString)?.string
             ?? attributes[.accessibilityListPrefix] as? String ?? ""
-        alignment = switch NSTextAlignment(rawValue: attributes[.accessibilityAlignment] as? Int ?? 0) {
-        case .center: .alignCenter
-        case .right: .alignRight
-        case .justified: .justify
+        // Not the values of `NSTextAlignment`, which has center and right swapped.
+        alignment = switch attributes[.accessibilityAlignment] as? Int {
+        case 1: .alignRight
+        case 2: .alignCenter
+        case 3: .justify
         default: .alignLeft
         }
     }

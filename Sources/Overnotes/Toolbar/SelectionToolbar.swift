@@ -49,7 +49,7 @@ struct SelectionToolbar: View {
                     ForEach(group, id: \.name) { entry in
                         Toggle(entry.name, isOn: .init(
                             get: { entry.command == current },
-                            set: { _ in model.perform(entry.command) }))
+                            set: { isOn in model.perform(isOn ? entry.command : entry.opposite) }))
                     }
                 }
             }
@@ -79,6 +79,8 @@ struct SelectionToolbar: View {
     private struct MenuEntry {
         let command: NotesCommand
         let name: String
+        /// Runs when the entry is chosen while it is checked.
+        var opposite = NotesCommand.body
     }
 
     private static let paragraphStyles: [[MenuEntry]] = [
@@ -94,14 +96,14 @@ struct SelectionToolbar: View {
             .init(command: .dashedList, name: "Dashed List"),
             .init(command: .numberedList, name: "Numbered List"),
         ],
-        [.init(command: .blockQuote, name: "Block Quote")],
+        [.init(command: .blockQuote, name: "Block Quote", opposite: .blockQuote)],
     ]
 
     private static let alignments: [MenuEntry] = [
-        .init(command: .alignLeft, name: "Align Left"),
-        .init(command: .alignCenter, name: "Center"),
-        .init(command: .alignRight, name: "Align Right"),
-        .init(command: .justify, name: "Justify"),
+        .init(command: .alignLeft, name: "Align Left", opposite: .alignLeft),
+        .init(command: .alignCenter, name: "Center", opposite: .alignLeft),
+        .init(command: .alignRight, name: "Align Right", opposite: .alignLeft),
+        .init(command: .justify, name: "Justify", opposite: .alignLeft),
     ]
 }
 

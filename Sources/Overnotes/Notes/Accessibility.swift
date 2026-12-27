@@ -30,6 +30,12 @@ extension AXUIElement {
 
     var children: [AXUIElement] { value(kAXChildrenAttribute) ?? [] }
     var role: String? { value(kAXRoleAttribute) }
+
+    var pid: pid_t {
+        var pid: pid_t = 0
+        AXUIElementGetPid(self, &pid)
+        return pid
+    }
 }
 
 extension AXValue {

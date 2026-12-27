@@ -123,41 +123,26 @@ final class MarkdownFormatter: @unchecked Sendable {
     }
 
     private func keyPresses(for conversion: Conversion, typed: CGEvent) -> [CGEvent]? {
-        // A private source keeps modifier keys the user is holding out of the batch.
-        let source = CGEventSource(stateID: .privateState)
+        let source = CGEventSource.withoutHeldKeys
         var events: [CGEvent] = []
 
-        func press(_ keyCode: CGKeyCode, _ flags: CGEventFlags = []) {
-            for keyDown in [true, false] {
-                guard let event = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: keyDown)
-                else { continue }
-                event.flags = flags
-                events.append(event)
-            }
+        func press(_ keyCode: Int, _ flags: CGEventFlags = []) {
+            events += CGEvent.keyPress(CGKeyCode(keyCode), flags, from: source)
         }
 
         let arrow: CGEventFlags = [.maskNumericPad, .maskSecondaryFn]
         for keystroke in conversion.keystrokes {
             switch keystroke {
             case .typed: typed.copy().map { events.append($0) }
-            case .deleteBackward: press(CGKeyCode(kVK_Delete))
-            case .selectBackward: press(CGKeyCode(kVK_LeftArrow), arrow.union(.maskShift))
-            case .moveRight: press(CGKeyCode(kVK_RightArrow), arrow)
+            case .deleteBackward: press(kVK_Delete)
+            case .selectBackward: press(kVK_LeftArrow, arrow.union(.maskShift))
+            case .moveRight: press(kVK_RightArrow, arrow)
             case .command(let command):
                 guard let shortcut = shortcuts[command] else { return nil }
-                press(CGKeyCode(shortcut.keyCode), shortcut.eventFlags)
+                events += shortcut.keyPress(from: source)
             }
         }
         return events
-    }
-}
-
-extension Shortcut {
-    fileprivate var eventFlags: CGEventFlags {
-        let flags: [(Int, CGEventFlags)] = [
-            (cmdKey, .maskCommand), (shiftKey, .maskShift), (optionKey, .maskAlternate), (controlKey, .maskControl),
-        ]
-        return flags.filter { Int(modifiers) & $0.0 != 0 }.reduce(into: []) { $0.insert($1.1) }
     }
 }
 

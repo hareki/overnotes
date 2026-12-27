@@ -15,9 +15,17 @@ final class NotesMenu {
     /// Notes ignores the command when it does not apply, just as if its menu item
     /// were clicked while dimmed.
     func perform(_ command: NotesCommand) {
-        if let item = items[command], item.press() { return }
+        if let item = items[command], run(item) { return }
         items[command] = menuBar.flatMap { find(command, in: $0) }
-        items[command]?.press()
+        _ = items[command].map(run)
+    }
+
+    /// Prefers the item's shortcut, because Notes then brings the item up to date
+    /// first. Without that, Bold and Italic only ever add their style.
+    private func run(_ item: AXUIElement) -> Bool {
+        guard let shortcut = Shortcut(of: item, on: .current) else { return item.press() }
+        shortcut.keyPress(from: .withoutHeldKeys).forEach { $0.postToPid(application.pid) }
+        return true
     }
 
     /// The shortcuts as they are set in Notes, including ones changed in System
