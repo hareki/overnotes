@@ -18,6 +18,7 @@ final class QuickOpenModel {
     private let store: NoteStore
     private let openNote: String?
     @ObservationIgnored private var library: NoteLibrary?
+    @ObservationIgnored private var following: Task<Void, Never>?
     @ObservationIgnored private var searching: Task<Void, Never>?
     @ObservationIgnored private var opensWhenListed = false
 
@@ -29,19 +30,15 @@ final class QuickOpenModel {
 
     var selected: SearchResult? { results.first { $0.id == selection } }
 
-    /// Loads the notes and keeps up with what Notes saves until the task is cancelled.
-    func followNotes() async {
-        do {
-            while true {
-                if let library = try await store.changedLibrary() {
-                    self.library = library
-                    search()
-                }
-                try await Task.sleep(for: .seconds(1))
-            }
-        } catch let failure as NoteStore.Failure where library == nil {
-            self.failure = failure
-        } catch {}
+    /// Loads the notes and keeps up with what Notes saves until `stop`.
+    func start() {
+        following = Task { await followNotes() }
+    }
+
+    /// Drops what is under way, including a Return that still waits for results.
+    func stop() {
+        following?.cancel()
+        searching?.cancel()
     }
 
     func moveSelection(by offset: Int) {
@@ -64,6 +61,22 @@ final class QuickOpenModel {
             if note.isLocked { return .locked }
             return (try? await store.body(of: note)).map(NotePreview.body) ?? .unreadable
         }
+    }
+
+    private func followNotes() async {
+        do {
+            while true {
+                let changed = try await store.changedLibrary()
+                try Task.checkCancellation()
+                if let changed {
+                    library = changed
+                    search()
+                }
+                try await Task.sleep(for: .seconds(1))
+            }
+        } catch let failure as NoteStore.Failure where library == nil {
+            self.failure = failure
+        } catch {}
     }
 
     private func search() {

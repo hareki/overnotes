@@ -19,6 +19,8 @@ struct SearchField: NSViewRepresentable {
         field.stringValue = text
         field.placeholderString = prompt
         field.font = .systemFont(ofSize: 17)
+        field.usesSingleLineMode = true
+        field.cell?.isScrollable = true
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
@@ -66,6 +68,22 @@ private final class FocusedTextField: NSTextField {
             self, selector: #selector(edited), name: NSTextStorage.didProcessEditingNotification,
             object: editor.textStorage)
         return true
+    }
+
+    /// These shortcuts come from the Edit menu in other apps. Overnotes has no menu bar.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        let edit: Selector? = switch (event.charactersIgnoringModifiers?.lowercased(), modifiers) {
+        case ("a", .command): #selector(NSText.selectAll)
+        case ("x", .command): #selector(NSText.cut)
+        case ("c", .command): #selector(NSText.copy(_:))
+        case ("v", .command): #selector(NSText.paste)
+        case ("z", .command): Selector(("undo:"))
+        case ("z", [.command, .shift]): Selector(("redo:"))
+        default: nil
+        }
+        guard let edit, let editor = currentEditor() else { return super.performKeyEquivalent(with: event) }
+        return editor.tryToPerform(edit, with: self)
     }
 
     @objc private func edited(_ notification: Notification) {

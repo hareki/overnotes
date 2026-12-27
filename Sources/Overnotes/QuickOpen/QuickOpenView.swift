@@ -113,10 +113,14 @@ private struct ResultList: View {
                 }
             }
             .contentMargins(8, for: .scrollContent)
-            .onChange(of: model.selection) { _, selection in
-                if let selection { scroll.scrollTo(selection) }
-            }
+            .onChange(of: model.selection) { showSelection(in: scroll) }
+            // The best match can stay the same while it is scrolled out of view.
+            .onChange(of: model.listedQuery) { showSelection(in: scroll) }
         }
+    }
+
+    private func showSelection(in scroll: ScrollViewProxy) {
+        if let selection = model.selection { scroll.scrollTo(selection) }
     }
 }
 

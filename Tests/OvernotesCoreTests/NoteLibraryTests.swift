@@ -37,6 +37,21 @@ import Testing
         #expect(result.matched.map { result.destination.title[$0] } == ["R", "l"])
     }
 
+    @Test func findsVietnameseWithoutItsDiacritics() {
+        let library = NoteLibrary(notes: [
+            Self.note(2, "Đà Nẵng trip"), Self.note(1, "Weekend", snippet: "Drive along đường Trần Phú"),
+        ])
+        func matches(_ query: String) -> [String] {
+            library.results(for: query, openNote: nil).map { result in
+                result.excerpt ?? String(result.matched.map { result.destination.title[$0] })
+            }
+        }
+        #expect(matches("da nang") == ["ĐàNẵng"])
+        #expect(matches("ĐÀ") == ["Đà"])
+        #expect(matches("duong") == ["đường Trần Phú"])
+        #expect(matches("đường") == ["đường Trần Phú"])
+    }
+
     @Test func limitsTheResults() {
         let library = NoteLibrary(notes: (1...500).map { Self.note($0, "Note \($0)") })
         #expect(library.results(for: "", openNote: nil).count == NoteLibrary.resultLimit)

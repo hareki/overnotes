@@ -102,18 +102,14 @@ private final class Database {
     private let handle: OpaquePointer
 
     init(reading url: URL) throws {
-        // SQLite reports a missing permission like any other failure to open.
-        let descriptor = open(url.path, O_RDONLY)
-        if descriptor >= 0 {
-            Darwin.close(descriptor)
-        } else if errno == EPERM || errno == EACCES {
-            throw NoteStore.Failure.accessDenied
-        }
-
         var handle: OpaquePointer?
         let status = sqlite3_open_v2(url.path, &handle, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nil)
         guard let handle, status == SQLITE_OK else {
-            defer { sqlite3_close_v2(handle) }
+            sqlite3_close_v2(handle)
+            // SQLite does not reliably keep the errno, so ask the file itself.
+            let descriptor = open(url.path, O_RDONLY)
+            if descriptor < 0, errno == EPERM || errno == EACCES { throw NoteStore.Failure.accessDenied }
+            if descriptor >= 0 { Darwin.close(descriptor) }
             throw NoteStore.Failure.unreadable(String(cString: sqlite3_errstr(status)))
         }
         sqlite3_busy_timeout(handle, 250)

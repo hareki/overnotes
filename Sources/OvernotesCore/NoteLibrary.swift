@@ -122,16 +122,27 @@ public struct NoteLibrary: Equatable, Sendable {
 
     /// Titles by how well they match, then the notes whose snippet contains the query.
     private func matches(for query: String) -> [SearchResult] {
+        let query = query.withFoldableD
         var titles: [(result: SearchResult, score: Int)] = []
         var snippets: [SearchResult] = []
         for destination in folders.map(NoteDestination.folder) + notes.map(NoteDestination.note) {
-            if let match = FuzzyMatch(query, in: destination.title) {
+            if let match = FuzzyMatch(query, in: destination.title.withFoldableD) {
                 titles.append((SearchResult(destination, matched: match.matched), match.score))
             } else if case .note(let note) = destination,
-                      let found = note.snippet.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) {
+                      let found = note.snippet.withFoldableD
+                          .range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) {
                 snippets.append(SearchResult(destination, excerpt: String(note.snippet[found.lowerBound...])))
             }
         }
         return titles.sorted { $0.score > $1.score }.map(\.result) + snippets
+    }
+}
+
+extension String {
+    /// The text with đ written as ď. To Unicode, đ is a letter of its own and not a d
+    /// with a diacritic, so nobody would find it by typing d. ď takes up the same
+    /// space, so indices into this text also fit the original.
+    fileprivate var withFoldableD: String {
+        String(decoding: utf16.map { $0 == 0x0111 ? 0x010F : $0 == 0x0110 ? 0x010E : $0 }, as: UTF16.self)
     }
 }

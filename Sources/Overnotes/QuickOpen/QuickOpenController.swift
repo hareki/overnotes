@@ -10,7 +10,7 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
     private let didOpen: (NoteDestination) -> Void
     private let openSettings: () -> Void
     private var panel: GlassPanel?
-    private var updates: Task<Void, Never>?
+    private var model: QuickOpenModel?
 
     /// - Parameters:
     ///   - didOpen: Runs once Notes has been told what to show.
@@ -43,14 +43,15 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
         panel.center(over: screen ?? .main)
         panel.makeKeyAndOrderFront(nil)
         self.panel = panel
-        updates = Task { await model.followNotes() }
+        self.model = model
+        model.start()
     }
 
     func close() {
         guard let panel else { return }
         self.panel = nil
-        updates?.cancel()
-        updates = nil
+        model?.stop()
+        model = nil
         panel.close()
     }
 
