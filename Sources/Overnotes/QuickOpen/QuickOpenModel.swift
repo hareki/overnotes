@@ -1,0 +1,91 @@
+import Foundation
+import Observation
+import OvernotesCore
+
+/// What Quick Open lists and which result is selected.
+@MainActor @Observable
+final class QuickOpenModel {
+    var query = "" {
+        didSet { if query != oldValue { search() } }
+    }
+    private(set) var results: [SearchResult] = []
+    private(set) var selection: SearchResult.ID?
+    /// The query that `results` answers, or nil until the notes are loaded.
+    private(set) var listedQuery: String?
+    private(set) var failure: NoteStore.Failure?
+    let open: (NoteDestination) -> Void
+
+    private let store: NoteStore
+    private let openNote: String?
+    @ObservationIgnored private var library: NoteLibrary?
+    @ObservationIgnored private var searching: Task<Void, Never>?
+    @ObservationIgnored private var opensWhenListed = false
+
+    init(store: NoteStore, openNote: String?, open: @escaping (NoteDestination) -> Void) {
+        self.store = store
+        self.openNote = openNote
+        self.open = open
+    }
+
+    var selected: SearchResult? { results.first { $0.id == selection } }
+
+    /// Loads the notes and keeps up with what Notes saves until the task is cancelled.
+    func followNotes() async {
+        do {
+            while true {
+                if let library = try await store.changedLibrary() {
+                    self.library = library
+                    search()
+                }
+                try await Task.sleep(for: .seconds(1))
+            }
+        } catch let failure as NoteStore.Failure where library == nil {
+            self.failure = failure
+        } catch {}
+    }
+
+    func moveSelection(by offset: Int) {
+        guard let index = results.firstIndex(where: { $0.id == selection }) else { return }
+        selection = results[min(max(index + offset, 0), results.count - 1)].id
+    }
+
+    /// Return can beat the results for the last letters typed. It then opens the
+    /// first of them as soon as they are in.
+    func openSelection() {
+        guard listedQuery == query else { return opensWhenListed = true }
+        if let selected { open(selected.destination) }
+    }
+
+    func preview(of destination: NoteDestination) async -> NotePreview {
+        switch destination {
+        case .folder(let folder):
+            return .folder(library?.notes(in: folder) ?? [])
+        case .note(let note):
+            if note.isLocked { return .locked }
+            return (try? await store.body(of: note)).map(NotePreview.body) ?? .unreadable
+        }
+    }
+
+    private func search() {
+        guard let library else { return }
+        searching?.cancel()
+        searching = Task { [query, openNote] in
+            let results = await Self.results(for: query, in: library, openNote: openNote)
+            guard !Task.isCancelled else { return }
+            self.results = results
+            if query != listedQuery || selected == nil { selection = results.first?.id }
+            listedQuery = query
+            if opensWhenListed {
+                opensWhenListed = false
+                openSelection()
+            }
+        }
+    }
+
+    @concurrent
+    private nonisolated static func results(
+        for query: String, in library: NoteLibrary, openNote: String?
+    ) async -> [SearchResult] {
+        library.results(for: query, openNote: openNote)
+    }
+}

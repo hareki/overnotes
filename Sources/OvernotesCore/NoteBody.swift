@@ -1,0 +1,218 @@
+import Foundation
+
+/// The rich text of a note, decoded from the way Notes stores it: a gzipped
+/// protobuf with one long string and the runs of formatting that cover it.
+public struct NoteBody: Equatable, Sendable {
+    public struct Paragraph: Equatable, Sendable {
+        public enum Alignment: UInt64, Sendable { case natural, center, right, justified }
+
+        public var style = PastedParagraph.Style.body
+        public var alignment = Alignment.natural
+        public var indent = 0
+        public var isQuote = false
+        public var isChecked = false
+        /// The number a numbered list shows in front of this paragraph.
+        public var number: Int?
+        public var spans: [Span] = []
+        /// The type identifiers of images, tables, drawings and other files.
+        public var attachments: [String] = []
+    }
+
+    public struct Span: Equatable, Sendable {
+        public enum Tint: Equatable, Sendable {
+            case rgb(red: Double, green: Double, blue: Double)
+            /// Hashtags, mentions and links to other notes.
+            case accent
+        }
+
+        public var run: StyledRun
+        public var tint: Tint?
+    }
+
+    public struct Unreadable: Error {}
+
+    /// The attachment type of a horizontal line.
+    public static let divider = inlineTypes + "dividerline"
+    fileprivate static let inlineTypes = "com.apple.notes.inlinetextattachment."
+
+    /// Consecutive monostyled lines are one paragraph, because Notes draws them as
+    /// one block.
+    public private(set) var paragraphs: [Paragraph] = []
+
+    /// - Parameter inlineTexts: What to show for hashtags, mentions and links to
+    ///   other notes, by attachment identifier.
+    public init(compressed data: Data, inlineTexts: [String: String] = [:]) throws {
+        let document = try ProtobufMessage(Self.inflate(data)[...])
+        guard let string = try document.message(2)?.message(3), let text = string.string(2)?.utf16
+        else { throw Unreadable() }
+
+        var list = ListCounter()
+        var current: Paragraph?
+        var start = text.startIndex
+        for run in try string.messages(5) {
+            guard let length = run.integer(1).flatMap(Int.init(exactly:)),
+                  let end = text.index(start, offsetBy: length, limitedBy: text.endIndex)
+            else { throw Unreadable() }
+
+            let lines = text[start..<end].split(separator: 0x0A, omittingEmptySubsequences: false)
+            for (index, line) in lines.enumerated() {
+                if index > 0 {
+                    try append(current ?? Paragraph(run.message(2), in: &list))
+                    current = nil
+                }
+                guard !line.isEmpty else { continue }
+                var paragraph = try current ?? Paragraph(run.message(2), in: &list)
+                try paragraph.append(String(decoding: line, as: UTF16.self), from: run, inlineTexts: inlineTexts)
+                current = paragraph
+            }
+            start = end
+        }
+        if let current { append(current) }
+    }
+
+    private mutating func append(_ paragraph: Paragraph) {
+        guard let last = paragraphs.last, last.style == .monostyled, paragraph.style == .monostyled,
+              last.isQuote == paragraph.isQuote
+        else { return paragraphs.append(paragraph) }
+        paragraphs[paragraphs.count - 1].spans += [Span(run: StyledRun("\n"))] + paragraph.spans
+        paragraphs[paragraphs.count - 1].attachments += paragraph.attachments
+    }
+
+    /// Notes writes the shortest gzip header there is, 10 bytes, and ends with 8
+    /// bytes of checksum and size. What Foundation calls zlib is the bare stream
+    /// in between.
+    private static func inflate(_ data: Data) throws -> [UInt8] {
+        guard data.count > 18, data.starts(with: [0x1f, 0x8b, 8, 0]) else { throw Unreadable() }
+        let stream = Data(data.dropFirst(10).dropLast(8)) as NSData
+        return try [UInt8](stream.decompressed(using: .zlib) as Data)
+    }
+}
+
+extension NoteBody.Paragraph {
+    fileprivate init(_ message: ProtobufMessage?, in list: inout ListCounter) throws {
+        style = message?.integer(1).flatMap(PastedParagraph.Style.init) ?? .body
+        alignment = message?.integer(2).flatMap(Alignment.init) ?? .natural
+        indent = Int(min(message?.integer(4) ?? 0, 16))
+        isChecked = try message?.message(5)?.integer(2) == 1
+        isQuote = message?.integer(8) ?? 0 > 0
+        number = list.number(for: style, indent: indent, first: message?.integer(7).flatMap(Int.init(exactly:)))
+    }
+
+    fileprivate mutating func append(
+        _ text: String, from run: ProtobufMessage, inlineTexts: [String: String]
+    ) throws {
+        guard let attachment = try run.message(12) else {
+            return spans.append(try NoteBody.Span(text, styledBy: run))
+        }
+        let type = attachment.string(2) ?? ""
+        if let text = attachment.string(1).flatMap({ inlineTexts[$0] }) {
+            spans.append(NoteBody.Span(run: StyledRun(text), tint: .accent))
+        } else if type == NoteBody.divider || !type.hasPrefix(NoteBody.inlineTypes) {
+            attachments.append(type)
+        }
+    }
+}
+
+extension NoteBody.Span {
+    fileprivate init(_ text: String, styledBy message: ProtobufMessage) throws {
+        run = StyledRun(text)
+        let emphasis = message.integer(5) ?? 0
+        run.bold = emphasis & 1 != 0
+        run.italic = emphasis & 2 != 0
+        run.underline = message.integer(6) ?? 0 != 0
+        run.strikethrough = message.integer(7) ?? 0 != 0
+        run.link = message.string(9).flatMap(URL.init(string:))
+        run.highlight = message.integer(14).flatMap(StyledRun.Highlight.init)
+        tint = try message.message(10).map {
+            .rgb(red: $0.float(1) ?? 0, green: $0.float(2) ?? 0, blue: $0.float(3) ?? 0)
+        }
+    }
+}
+
+/// Numbers list items per level of indentation. A deeper list starts over under
+/// each item, and anything but a list item ends them all.
+private struct ListCounter {
+    private var counts: [Int?] = []
+
+    mutating func number(for style: PastedParagraph.Style, indent: Int, first: Int?) -> Int? {
+        switch style {
+        case .title, .heading, .subheading, .body, .monostyled:
+            counts = []
+            return nil
+        case .bulleted, .dashed, .numbered, .checklist:
+            let parents = counts.prefix(indent)
+            let previous = counts.dropFirst(indent).first ?? nil
+            let number = style == .numbered ? previous.map { $0 + 1 } ?? first ?? 1 : nil
+            counts = parents + Array(repeating: nil, count: indent - parents.count) + [number]
+            return number
+        }
+    }
+}
+
+/// The fields of one protobuf message.
+private struct ProtobufMessage {
+    private enum Value { case integer(UInt64), float(Float), bytes(ArraySlice<UInt8>) }
+    private var fields: [(number: UInt64, value: Value)] = []
+
+    init(_ bytes: ArraySlice<UInt8>) throws {
+        var rest = bytes
+        while !rest.isEmpty {
+            let key = try rest.popVarint()
+            let number = key >> 3
+            switch key & 7 {
+            case 0: fields.append((number, .integer(try rest.popVarint())))
+            case 1: _ = try rest.pop(8)
+            case 2: fields.append((number, .bytes(try rest.pop(rest.popVarint()))))
+            case 5:
+                let bits = try rest.pop(4).reversed().reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
+                fields.append((number, .float(Float(bitPattern: bits))))
+            default: throw NoteBody.Unreadable()
+            }
+        }
+    }
+
+    func integer(_ number: UInt64) -> UInt64? {
+        if case .integer(let value) = value(number) { value } else { nil }
+    }
+
+    func float(_ number: UInt64) -> Double? {
+        if case .float(let value) = value(number) { Double(value) } else { nil }
+    }
+
+    func string(_ number: UInt64) -> String? {
+        if case .bytes(let bytes) = value(number) { String(decoding: bytes, as: UTF8.self) } else { nil }
+    }
+
+    func message(_ number: UInt64) throws -> ProtobufMessage? {
+        if case .bytes(let bytes) = value(number) { try ProtobufMessage(bytes) } else { nil }
+    }
+
+    func messages(_ number: UInt64) throws -> [ProtobufMessage] {
+        try fields.compactMap { field in
+            if field.number == number, case .bytes(let bytes) = field.value { try ProtobufMessage(bytes) } else { nil }
+        }
+    }
+
+    /// When a field appears more than once, the last one counts.
+    private func value(_ number: UInt64) -> Value? {
+        fields.last { $0.number == number }?.value
+    }
+}
+
+extension ArraySlice<UInt8> {
+    fileprivate mutating func popVarint() throws -> UInt64 {
+        var value: UInt64 = 0
+        for shift in stride(from: 0, to: 64, by: 7) {
+            guard let byte = popFirst() else { break }
+            value |= UInt64(byte & 0x7f) << UInt64(shift)
+            if byte & 0x80 == 0 { return value }
+        }
+        throw NoteBody.Unreadable()
+    }
+
+    fileprivate mutating func pop(_ count: UInt64) throws -> Self {
+        guard count <= UInt64(self.count) else { throw NoteBody.Unreadable() }
+        defer { removeFirst(Int(count)) }
+        return prefix(Int(count))
+    }
+}
