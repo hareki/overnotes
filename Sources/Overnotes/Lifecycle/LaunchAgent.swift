@@ -8,14 +8,12 @@ enum LaunchAgent {
         ProcessInfo.processInfo.environment["XPC_SERVICE_NAME"] == LaunchAgentPlist.label
     }
 
-    /// Runs the command in `arguments`, if there is one, and returns its exit status.
+    /// Installs the agent if `arguments` ask for it, and returns the exit status.
+    /// scripts/uninstall.sh removes it, since that has to work without the app.
     static func runCommand(in arguments: [String]) -> Int32? {
+        guard arguments.dropFirst().first == "--install-agent" else { return nil }
         do {
-            switch arguments.dropFirst().first {
-            case "--install-agent": try install()
-            case "--uninstall-agent": try uninstall()
-            default: return nil
-            }
+            try install()
             return EXIT_SUCCESS
         } catch {
             fputs("Overnotes: \(error.localizedDescription)\n", stderr)
@@ -30,7 +28,6 @@ enum LaunchAgent {
     }
 
     private static let url = URL.libraryDirectory.appending(path: "LaunchAgents/\(LaunchAgentPlist.label).plist")
-    private static let domain = "gui/\(getuid())"
 
     private static func plist() throws -> LaunchAgentPlist {
         try LaunchAgentPlist(executable: Bundle.main.executableURL!, host: NotesApp.bundle)
@@ -43,33 +40,24 @@ enum LaunchAgent {
         guard reloading.terminationStatus == EXIT_SUCCESS else { throw LoadingFailed() }
     }
 
-    private static func uninstall() throws {
-        let unloading = try shell(#"launchctl bootout "$1/$2" 2>/dev/null"#, domain, LaunchAgentPlist.label)
-        unloading.waitUntilExit()
-        if FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
-            try FileManager.default.removeItem(at: url)
-        }
-    }
-
     /// The work is left to a shell because `bootout` ends this process if launchd
     /// started it. launchd may still be letting go of the old job when `bootout`
     /// returns, and refuses the new one until then.
     @discardableResult
     private static func reload() throws -> Process {
-        try shell(
-            """
+        let script = """
             launchctl bootout "$1/$2" 2>/dev/null
             for attempt in 1 2 3 4 5; do
                 launchctl bootstrap "$1" "$3" && exit 0
                 sleep 1
             done
             exit 1
-            """,
-            domain, LaunchAgentPlist.label, url.path(percentEncoded: false))
-    }
-
-    private static func shell(_ script: String, _ arguments: String...) throws -> Process {
-        try Process.run(URL(filePath: "/bin/sh"), arguments: ["-c", script, "sh"] + arguments)
+            """
+        return try Process.run(
+            URL(filePath: "/bin/sh"),
+            arguments: [
+                "-c", script, "sh", "gui/\(getuid())", LaunchAgentPlist.label, url.path(percentEncoded: false),
+            ])
     }
 
     private struct LoadingFailed: LocalizedError {

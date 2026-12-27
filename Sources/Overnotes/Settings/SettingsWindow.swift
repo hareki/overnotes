@@ -22,12 +22,17 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     func show() {
         let window = window ?? makeWindow()
         self.window = window
-        NSApp.activate()
+        // Plain `activate()` is only a request, and macOS turns it down while another
+        // app is active.
+        NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
     }
 
     func windowWillClose(_ notification: Notification) {
         window = nil
+        // Gives the focus back to the app that had it. Otherwise Overnotes would stay
+        // active without a window. A panel that opens later unhides the app.
+        NSApp.hide(nil)
     }
 
     private func makeWindow() -> NSWindow {
@@ -38,6 +43,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
         window.delegate = self
+        // Until its first layout the window is one point wide, which `center` would go by.
+        window.setContentSize(content.sizeThatFits(in: .zero))
         window.center()
         return window
     }

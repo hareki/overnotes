@@ -8,6 +8,7 @@ struct SettingsView: View {
     let notesCommand: (Shortcut) -> String?
 
     @ViewState private var isRecording = false
+    @ViewState private var replacedCommand: String?
 
     var body: some View {
         Form {
@@ -51,6 +52,13 @@ struct SettingsView: View {
         .scrollDisabled(true)
         .frame(width: 480)
         .fixedSize()
+        .onChange(of: preferences.quickOpenShortcut, initial: true, findReplacedCommand)
+        .onChange(of: access.isAllowed, findReplacedCommand)
+    }
+
+    /// Reads Notes' menu bar, which is too slow to repeat whenever the view updates.
+    private func findReplacedCommand() {
+        replacedCommand = notesCommand(preferences.quickOpenShortcut)
     }
 
     private var shortcutNote: Text {
@@ -59,8 +67,8 @@ struct SettingsView: View {
             Text("Include ⌘, ⌃ or ⌥. Escape cancels.")
         } else if hotKey.isTaken {
             Text("\(warning) Another app uses \(title), so it does not reach Overnotes.")
-        } else if let command = notesCommand(preferences.quickOpenShortcut) {
-            Text("\(warning) Replaces “\(command)” in Notes, which also uses \(title).")
+        } else if let replacedCommand {
+            Text("\(warning) Replaces “\(replacedCommand)” in Notes, which also uses \(title).")
         } else {
             Text("Works while Notes is in front.")
         }

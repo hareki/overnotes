@@ -3,6 +3,7 @@ import AppKit
 /// Follows Notes as it opens and quits, and ends Overnotes when it is no longer needed.
 ///
 /// The rule: Overnotes stays while Notes runs or while it has a window of its own open.
+/// A newer copy may still replace it, and then opens the window again (`OtherCopies`).
 @MainActor
 final class NotesLifetime {
     /// Notes from the moment it starts, even if it is still launching.
@@ -29,21 +30,12 @@ final class NotesLifetime {
     }
 
     func start() {
-        endOtherCopies()
         observe(NSWorkspace.didLaunchApplicationNotification, from: NSWorkspace.shared.notificationCenter) {
             $0.findNotes()
         }
         observe(NSWindow.willCloseNotification, from: .default) { $0.leaveSoon() }
         findNotes()
         leaveSoon(after: .seconds(10))
-    }
-
-    /// The newest copy wins: launchd restarts its own for as long as Notes runs.
-    private func endOtherCopies() {
-        guard let own = Bundle.main.bundleIdentifier else { return }
-        for copy in NSRunningApplication.runningApplications(withBundleIdentifier: own) where copy != .current {
-            copy.terminate()
-        }
     }
 
     private func observe(
