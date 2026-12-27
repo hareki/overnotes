@@ -51,11 +51,8 @@ The gear opens Settings, and so does opening Overnotes again from Finder or Spot
 Needs the Command Line Tools, not Xcode.
 
 ```sh
-scripts/certificate.sh  # once
 scripts/install.sh
 ```
-
-macOS asks for your password whenever a build is signed. Click **Allow**, not **Always Allow**: with Always Allow, any program could sign itself as Overnotes without you noticing.
 
 Then allow two things in System Settings > Privacy & Security:
 
@@ -73,4 +70,4 @@ Then allow two things in System Settings > Privacy & Security:
 
 **Starting with Notes.** launchd runs every app as a job. The launch agent asks it to keep Overnotes alive for as long as the job of Notes exists. The job's name depends on the Notes app on disk, so Overnotes repairs the agent at login after a macOS update.
 
-**Permissions across rebuilds.** `scripts/certificate.sh` puts a self-signed certificate in the login keychain, and every build is signed with it. macOS ties the permissions to that certificate, so they survive rebuilds, and no other program can claim them.
+**Permissions across rebuilds.** The app is signed ad hoc with a fixed designated requirement, so macOS keeps its permissions after every build. The price: another program on this Mac could use the same identifier to reach Notes and its folder. A certificate does not prevent that, because macOS 27.3 does not check it for access to a single app or folder.
