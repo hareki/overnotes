@@ -11,6 +11,7 @@ final class SelectionToolbarController {
 
     private let application: AXUIElement
     private let menu: NotesMenu
+    private let preferences: Preferences
     private let model = SelectionToolbarModel()
     private var observer: SelectionObserver?
     private var pendingUpdate: Task<Void, Never>?
@@ -18,11 +19,13 @@ final class SelectionToolbarController {
     /// The selection to leave alone until it changes.
     private var dismissed: Range<Int>?
     private var scrollMonitor: Any?
+    private var isScrolling = false
     private lazy var panel = GlassPanel(takesKeyFocus: false, content: SelectionToolbar(model: model))
 
-    init(application: AXUIElement, menu: NotesMenu) {
+    init(application: AXUIElement, menu: NotesMenu, preferences: Preferences) {
         self.application = application
         self.menu = menu
+        self.preferences = preferences
         model.perform = { [unowned self] in perform($0) }
     }
 
@@ -76,17 +79,23 @@ final class SelectionToolbarController {
         let described = selection.lowerBound..<min(selection.upperBound, selection.lowerBound + Self.describedLength)
         model.styles = SelectionStyles(of: editor.attributedText(in: described))
         panel.setFrame(frame, display: true)
-        panel.alphaValue = 1
         show()
     }
 
     private func show() {
-        guard !panel.isVisible else { return }
-        panel.orderFrontRegardless()
+        let wasScrolling = isScrolling
+        isScrolling = false
+        guard !panel.isVisible else {
+            if wasScrolling { panel.appear() }
+            return
+        }
+        panel.isAnimated = preferences.showsAnimations
+        panel.appear(panel.orderFrontRegardless)
         scrollMonitor = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [unowned self] _ in
             // A separate window can only trail behind scrolling text, so wait it out.
             MainActor.assumeIsolated {
-                panel.alphaValue = 0
+                if !isScrolling { panel.fade(to: 0, over: 0) }
+                isScrolling = true
                 scheduleUpdate()
             }
         }

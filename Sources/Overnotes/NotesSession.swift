@@ -50,7 +50,8 @@ final class NotesSession {
             formatter = nil
         }
         if isActive, preferences.showsSelectionToolbar {
-            let toolbar = toolbar ?? SelectionToolbarController(application: application, menu: menu)
+            let toolbar = toolbar ?? SelectionToolbarController(
+                application: application, menu: menu, preferences: preferences)
             self.toolbar = toolbar
             toolbar.start(pid: process.processIdentifier)
         } else {

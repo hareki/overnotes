@@ -6,10 +6,12 @@ import OvernotesCore
 /// Everything it needs, down to the open database, exists only while it shows.
 @MainActor
 final class QuickOpenController: NSObject, NSWindowDelegate {
+    private let preferences: Preferences
     private let database: URL
     private let didOpen: (NoteDestination) async -> Void
     private let openSettings: () -> Void
     private var panel: GlassPanel?
+    private var isOpening = false
     private var model: QuickOpenModel?
 
     /// - Parameters:
@@ -17,10 +19,12 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
     ///     keyboard until it returns.
     ///   - openSettings: Runs for the gear button, after the panel closed.
     init(
+        preferences: Preferences,
         database: URL = NoteStore.notesDatabase,
         didOpen: @escaping (NoteDestination) async -> Void,
         openSettings: @escaping () -> Void
     ) {
+        self.preferences = preferences
         self.database = database
         self.didOpen = didOpen
         self.openSettings = openSettings
@@ -42,7 +46,8 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
             }))
         panel.delegate = self
         panel.center(over: screen ?? .main)
-        panel.makeKeyAndOrderFront(nil)
+        panel.isAnimated = preferences.showsAnimations
+        panel.appear { panel.makeKeyAndOrderFront(nil) }
         self.panel = panel
         self.model = model
         model.start()
@@ -51,6 +56,7 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
     func close() {
         guard let panel else { return }
         self.panel = nil
+        isOpening = false
         model?.stop()
         model = nil
         panel.close()
@@ -61,10 +67,11 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
     }
 
     private func open(_ destination: NoteDestination) {
-        guard let panel, panel.alphaValue > 0 else { return }
-        // Seems closed at once, but catches what is typed before the note appears.
+        guard let panel, !isOpening else { return }
+        isOpening = true
+        // Looks closed at once, but catches what is typed before the note appears.
         // Notes would put it into the note it still shows.
-        panel.alphaValue = 0
+        panel.fade(to: 0, over: panel.isAnimated ? 0.12 : 0)
         Task {
             if (try? await NSWorkspace.shared.open(destination.url, configuration: .init())) != nil {
                 await didOpen(destination)

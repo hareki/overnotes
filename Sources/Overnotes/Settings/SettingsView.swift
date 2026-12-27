@@ -31,6 +31,10 @@ struct SettingsView: View {
                     Text("Show a toolbar for selected text")
                     Text("Formatting buttons appear next to the selection.")
                 }
+                Toggle(isOn: $preferences.showsAnimations) {
+                    Text("Show animations")
+                    Text("The toolbar and Quick Open fade in and out.")
+                }
             }
             Section {
                 LabeledContent {

@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let hadSettingsOpen = await OtherCopies.quit()
 
         let quickOpen = QuickOpenController(
+            preferences: preferences,
             didOpen: { [weak self] in await self?.follow($0) },
             openSettings: { [weak self] in self?.settings?.show() })
         let hotKey = ScopedHotKey(preferences.quickOpenShortcut) { [weak self] in

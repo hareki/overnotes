@@ -19,6 +19,10 @@ final class Preferences {
         didSet { defaults.set(showsSelectionToolbar, forKey: "showsSelectionToolbar") }
     }
 
+    var showsAnimations: Bool {
+        didSet { defaults.set(showsAnimations, forKey: "showsAnimations") }
+    }
+
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -27,5 +31,6 @@ final class Preferences {
             .flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) } ?? Self.defaultQuickOpenShortcut
         formatsMarkdown = defaults.object(forKey: "formatsMarkdown") as? Bool ?? true
         showsSelectionToolbar = defaults.object(forKey: "showsSelectionToolbar") as? Bool ?? true
+        showsAnimations = defaults.object(forKey: "showsAnimations") as? Bool ?? true
     }
 }

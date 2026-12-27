@@ -12,6 +12,15 @@ typealias ViewState = SwiftUI.State
 /// transparent padding reach the window below, unless `ignoresMouseEvents` is ever
 /// assigned.
 final class GlassPanel: NSPanel {
+    private static let entrance: TimeInterval = 0.18
+
+    /// Whether the panel fades in and out and grows into place.
+    var isAnimated = false {
+        // AppKit fades out on `orderOut`. Its own ways to appear are barely visible or
+        // far too much for a small panel.
+        didSet { animationBehavior = isAnimated ? .utilityWindow : .none }
+    }
+
     private let takesKeyFocus: Bool
 
     init(takesKeyFocus: Bool, content: some View) {
@@ -28,6 +37,44 @@ final class GlassPanel: NSPanel {
         isMovable = false
         animationBehavior = .none
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .transient]
+    }
+
+    /// Shows the panel, or shows it again after `fade(to: 0)`.
+    /// - Parameter order: Puts it on screen.
+    func appear(_ order: () -> Void = {}) {
+        guard isAnimated else {
+            fade(to: 1, over: 0)
+            return order()
+        }
+        fade(to: 0, over: 0)
+        order()
+        fade(to: 1, over: Self.entrance)
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { grow() }
+    }
+
+    /// Replaces a fade in progress, which assigning `alphaValue` would not.
+    func fade(to alpha: CGFloat, over duration: TimeInterval) {
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = duration
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            animator().alphaValue = alpha
+        }
+    }
+
+    private func grow() {
+        guard let layer = contentView?.layer else { return }
+        // View layers are anchored in a corner, so move the center there and back.
+        let center = CGPoint(x: layer.bounds.midX, y: layer.bounds.midY)
+        var start = CATransform3DMakeTranslation(center.x, center.y, 0)
+        start = CATransform3DScale(start, 0.95, 0.95, 1)
+        start = CATransform3DTranslate(start, -center.x, -center.y, 0)
+
+        let growth = CABasicAnimation(keyPath: "transform")
+        growth.fromValue = start
+        growth.toValue = CATransform3DIdentity
+        growth.duration = Self.entrance
+        growth.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer.add(growth, forKey: "grow")
     }
 
     override var canBecomeKey: Bool { takesKeyFocus }
