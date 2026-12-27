@@ -1,0 +1,23 @@
+# Compiles Resources/AppIcon.icon, which takes Xcode. Start it by hand after changing
+# the icon, then put the Assets.car it uploads into Resources.
+name: Icon
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          mkdir out
+          xcrun actool Resources/AppIcon.icon --compile out --app-icon AppIcon \
+            --platform macosx --minimum-deployment-target 26.0 \
+            --output-partial-info-plist out/partial.plist \
+            --errors --warnings --notices --output-format human-readable-text
+          test -f out/Assets.car
+      - uses: actions/upload-artifact@v7
+        with:
+          name: icon
+          path: out
