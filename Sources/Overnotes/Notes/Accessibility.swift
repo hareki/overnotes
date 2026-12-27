@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 
 extension AXUIElement {
@@ -29,8 +30,7 @@ extension AXUIElement {
     var children: [AXUIElement] { value(kAXChildrenAttribute) ?? [] }
     var role: String? { value(kAXRoleAttribute) }
     var focusedWindow: AXUIElement? { value(kAXFocusedWindowAttribute) }
-    /// On screen, with the origin at the top left of the main display.
-    var frame: CGRect? { value("AXFrame", as: AXValue.self)?.rect }
+    var frame: NSRect? { value("AXFrame", as: AXValue.self)?.rect }
 
     var pid: pid_t {
         var pid: pid_t = 0
@@ -52,9 +52,12 @@ extension AXValue {
         return range.location..<range.location + range.length
     }
 
-    var rect: CGRect? {
-        var rect = CGRect.zero
+    /// On screen, as AppKit measures it: from the bottom left of the main display.
+    /// Accessibility measures from its top left.
+    var rect: NSRect? {
+        var rect = NSRect.zero
         guard AXValueGetValue(self, .cgRect, &rect), !rect.isEmpty else { return nil }
+        rect.origin.y = (NSScreen.screens.first?.frame.maxY ?? 0) - rect.maxY
         return rect
     }
 }

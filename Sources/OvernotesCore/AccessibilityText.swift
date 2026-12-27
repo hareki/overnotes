@@ -40,30 +40,25 @@ extension StyledRun.Highlight {
     }
 }
 
-/// What Accessibility tells about the paragraph that a text starts in.
-struct ParagraphDescription {
-    let style: NotesCommand?
-
+extension NotesCommand {
+    /// The style of the paragraph that `text` starts in, or nil if it is an unknown one.
     /// - Parameter text: nil for a block quote, the only text Notes fails to describe.
-    init(of text: NSAttributedString?) {
-        guard let text, text.length > 0 else {
-            style = .blockQuote
-            return
-        }
+    static func paragraphStyle(of text: NSAttributedString?) -> NotesCommand? {
+        guard let text, text.length > 0 else { return .blockQuote }
         let attributes = text.attributes(at: 0, effectiveRange: nil)
         let styleName = attributes[.accessibilityStyleName] as? String ?? ""
         let listPrefix = (attributes[.accessibilityListItemPrefix] as? NSAttributedString)?.string
             ?? attributes[.accessibilityListItemPrefix] as? String ?? ""
-        style = if listPrefix.isEmpty {
-            Self.styles.first { styleName.hasPrefix($0.name) }?.command
+        return if listPrefix.isEmpty {
+            paragraphStyles.first { styleName.hasPrefix($0.name) }?.command
         } else {
-            Self.lists.first { listPrefix.hasPrefix($0.name) }?.command ?? .numberedList
+            lists.first { listPrefix.hasPrefix($0.name) }?.command ?? .numberedList
         }
     }
 
-    var isHeading: Bool { style == .title || style == .heading || style == .subheading }
+    var isHeading: Bool { self == .title || self == .heading || self == .subheading }
 
-    private static let styles: [(name: String, command: NotesCommand)] = [
+    private static let paragraphStyles: [(name: String, command: NotesCommand)] = [
         ("Title", .title), ("Heading", .heading), ("Subheading", .subheading), ("Body", .body),
         ("Fixed width", .monostyled),
     ]

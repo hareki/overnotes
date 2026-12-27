@@ -1,4 +1,3 @@
-import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
 import OvernotesCore
@@ -35,20 +34,20 @@ final class MarkdownFormatter: @unchecked Sendable {
         let isShortcut = !keyPress.flags.isDisjoint(with: [.maskCommand, .maskControl])
         let typed = isShortcut ? nil : keyPress.typedText
         guard let typed, let character = typed.first, typed.count == 1,
-              MarkdownTrigger.canComplete(with: character, after: recentTyping.lastCharacter(at: .uptime)),
+              MarkdownTrigger.canComplete(with: character, after: recentTyping.lastCharacter(at: .now)),
               keyPress.getIntegerValueField(.keyboardEventAutorepeat) == 0,
               let line = currentLine()
         else {
-            recentTyping.record(typed, at: .uptime)
+            recentTyping.record(typed, at: .now)
             return .pass
         }
-        guard recentTyping.isReflected(in: line.prefix, at: .uptime) else {
+        guard recentTyping.isReflected(in: line.prefix, at: .now) else {
             return .hold(until: { [self] in
-                currentLine().map { recentTyping.isReflected(in: $0.prefix, at: .uptime) } ?? true
+                currentLine().map { recentTyping.isReflected(in: $0.prefix, at: .now) } ?? true
             })
         }
 
-        recentTyping.record(typed, at: .uptime)
+        recentTyping.record(typed, at: .now)
         guard let trigger = MarkdownTrigger.completed(by: character, after: line.prefix),
               let conversion = conversion(for: trigger, on: line),
               let replacement = keyPresses(for: conversion, typed: keyPress)
@@ -115,10 +114,6 @@ final class MarkdownFormatter: @unchecked Sendable {
         }
         return events
     }
-}
-
-extension Duration {
-    fileprivate static var uptime: Duration { .nanoseconds(DispatchTime.now().uptimeNanoseconds) }
 }
 
 extension CGEvent {

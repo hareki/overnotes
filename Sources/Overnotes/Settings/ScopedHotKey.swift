@@ -3,23 +3,22 @@ import Carbon.HIToolbox
 import Observation
 import OvernotesCore
 
-/// A hot key that exists only while Notes is frontmost, so the same keys stay
-/// free in every other app.
+/// The hot key for Quick Open. It exists only while Notes is frontmost, so the same
+/// keys stay free in every other app.
 @MainActor @Observable
 final class ScopedHotKey {
-    var shortcut: Shortcut {
-        didSet { if shortcut != oldValue { register() } }
-    }
     /// Another app holds the shortcut, so pressing it does nothing here.
     private(set) var isTaken = false
 
+    @ObservationIgnored private let preferences: Preferences
     @ObservationIgnored private let action: () -> Void
     @ObservationIgnored private var hotKey: EventHotKeyRef?
     @ObservationIgnored private var handler: EventHandlerRef?
     @ObservationIgnored private var activation: NotificationCenter.ObservationToken?
+    @ObservationIgnored private var following: ObservationTracking.Token?
 
-    init(_ shortcut: Shortcut, action: @escaping () -> Void) {
-        self.shortcut = shortcut
+    init(preferences: Preferences, action: @escaping () -> Void) {
+        self.preferences = preferences
         self.action = action
         var pressed = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         InstallEventHandler(
@@ -34,6 +33,7 @@ final class ScopedHotKey {
         activation = workspace.notificationCenter.addObserver(of: workspace, for: .didActivateApplication) {
             [weak self] _ in self?.followFrontmostApp()
         }
+        following = withContinuousObservation(options: .didSet) { [weak self] _ in self?.register() }
         register()
     }
 
@@ -55,6 +55,7 @@ final class ScopedHotKey {
     /// exclusive one: over any other kind it wins.
     private func register() {
         unregister()
+        let shortcut = preferences.quickOpenShortcut
         let id = EventHotKeyID(signature: 0x4F56_4E54, id: 1)
         let status = RegisterEventHotKey(
             shortcut.keyCode, shortcut.modifiers, id, GetEventDispatcherTarget(),

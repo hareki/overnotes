@@ -13,18 +13,13 @@ final class NotesAccess {
     init() {
         let workspace = NSWorkspace.shared
         activation = workspace.notificationCenter.addObserver(of: workspace, for: .didActivateApplication) {
-            [weak self] _ in self?.refresh()
+            [weak self] _ in self?.isAllowed = Self.check()
         }
     }
 
     static func openSystemSettings() {
         NSWorkspace.shared.open(
             URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
-    }
-
-    private func refresh() {
-        let isAllowed = Self.check()
-        if isAllowed != self.isAllowed { self.isAllowed = isAllowed }
     }
 
     /// Asks about Notes in particular. `AXIsProcessTrusted` answers yes as soon as

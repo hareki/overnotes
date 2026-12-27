@@ -25,27 +25,26 @@ extension MarkdownTrigger {
     /// Whether it is worth looking at the text at all.
     /// - Parameter last: the character before the caret, or nil if unknown.
     public static func canComplete(with typed: Character, after last: Character?) -> Bool {
-        switch typed {
         // Typed after every word, but only these end a line marker.
-        case " ": last.map(lineMarkerEnds.contains) ?? true
-        case "*", "~", "`", ")": true
-        default: false
-        }
+        if typed == " ", let last { return lineMarkerEnds.contains(last) }
+        return completions[typed] != nil
     }
 
     /// - Parameters:
     ///   - typed: the character about to be inserted at the caret.
     ///   - prefix: the paragraph's text from its start up to the caret.
     public static func completed(by typed: Character, after prefix: String) -> MarkdownTrigger? {
-        switch typed {
-        case " ": lineMarkers[prefix]
-        case "*": delimited(prefix, by: "**", as: .bold) ?? delimited(prefix, by: "*", as: .italic)
-        case "~": delimited(prefix, by: "~~", as: .strikethrough)
-        case "`": delimited(prefix, by: "`", as: .highlight)
-        case ")": link(prefix)
-        default: nil
-        }
+        completions[typed]?(prefix)
     }
+
+    /// What each character can complete, given the text before it.
+    private static let completions: [Character: @Sendable (String) -> MarkdownTrigger?] = [
+        " ": { lineMarkers[$0] },
+        "*": { delimited($0, by: "**", as: .bold) ?? delimited($0, by: "*", as: .italic) },
+        "~": { delimited($0, by: "~~", as: .strikethrough) },
+        "`": { delimited($0, by: "`", as: .highlight) },
+        ")": link,
+    ]
 
     private static let lineMarkers: [String: MarkdownTrigger] = [
         "#": .paragraph(.title), "##": .paragraph(.heading), "###": .paragraph(.subheading),

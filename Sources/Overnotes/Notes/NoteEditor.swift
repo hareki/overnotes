@@ -1,6 +1,5 @@
 import AppKit
 import ApplicationServices
-import OvernotesCore
 
 /// The text area that shows a note.
 struct NoteEditor {
@@ -85,8 +84,8 @@ struct NoteEditor {
         return uniform == all
     }
 
-    /// Where `range` is on screen, with the origin at the top left of the main display.
-    func bounds(of range: Range<Int>) -> CGRect? {
+    /// Where `range` is on screen.
+    func bounds(of range: Range<Int>) -> NSRect? {
         element.value(kAXBoundsForRangeParameterizedAttribute, for: range.axValue, as: AXValue.self)?.rect
     }
 
@@ -102,6 +101,6 @@ struct NoteEditor {
         return (first.minX + (last?.minX ?? first.minX)) / 2
     }
 
-    /// The part of the screen that shows the note, measured like `bounds(of:)`.
-    var visibleFrame: CGRect? { element.value(kAXParentAttribute, as: AXUIElement.self)?.frame }
+    /// The part of the screen that shows the note.
+    var visibleFrame: NSRect? { element.value(kAXParentAttribute, as: AXUIElement.self)?.frame }
 }

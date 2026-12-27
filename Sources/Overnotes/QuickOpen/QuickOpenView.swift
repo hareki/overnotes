@@ -66,7 +66,7 @@ struct QuickOpenView: View {
                     ResultList(model: model)
                     if showsPreview {
                         Divider()
-                        PreviewPane(destination: model.selected?.destination, model: model)
+                        PreviewPane(model: model)
                             .frame(width: Self.previewWidth)
                     }
                 }

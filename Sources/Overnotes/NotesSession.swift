@@ -85,7 +85,7 @@ final class NotesSession {
 
     /// The screen that Notes' front window is on.
     var screen: NSScreen? {
-        application.focusedWindow?.frame.flatMap { .showing($0.flippedForAppKit) }
+        application.focusedWindow?.frame.flatMap(NSScreen.showing)
     }
 
     /// Puts the caret in a note that Notes is about to show.

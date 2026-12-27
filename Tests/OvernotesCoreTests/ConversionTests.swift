@@ -3,12 +3,12 @@ import Testing
 @testable import OvernotesCore
 
 /// Replays a conversion on a plain-text model of the note.
-private func result(of conversion: Conversion, on prefix: String, typing typed: Character) -> String {
-    var text = Array(prefix)
+private func result(of conversion: Conversion, typing source: String) -> String {
+    var text = Array(source.dropLast())
     var selected = 0
     for keystroke in conversion.keystrokes {
         switch keystroke {
-        case .typed: text.append(typed)
+        case .typed: text.append(source.last!)
         case .deleteBackward: text.removeLast()
         case .selectBackward: selected += 1
         case .moveRight: selected = 0
@@ -25,14 +25,13 @@ private func result(of conversion: Conversion, on prefix: String, typing typed: 
 /// - Parameter content: The runs between the markers, or nil if they are plain text.
 private func convert(
     _ source: String, surrounding: StyledRun = StyledRun(""), inHeading: Bool = false, content: [StyledRun]? = nil
-) -> (Conversion, String) {
-    let typed = source.last!, prefix = String(source.dropLast())
-    let trigger = MarkdownTrigger.completed(by: typed, after: prefix)!
+) -> Conversion {
+    let prefix = String(source.dropLast())
+    let trigger = MarkdownTrigger.completed(by: source.last!, after: prefix)!
     var plain: [StyledRun] = []
     if case .inline(_, _, let range) = trigger { plain = [StyledRun(prefix.substring(utf16: range))] }
-    let conversion = Conversion(
+    return Conversion(
         trigger, after: prefix, surrounding: surrounding, inHeading: inHeading, content: content ?? plain)
-    return (conversion, result(of: conversion, on: prefix, typing: typed))
 }
 
 @Suite struct Conversions {
@@ -45,11 +44,11 @@ private func convert(
         ("see [docs](a.dev)", "see docs"),
     ])
     func leavesOnlyTheContent(source: String, expected: String) {
-        #expect(convert(source).1 == expected)
+        #expect(result(of: convert(source), typing: source) == expected)
     }
 
     @Test func typesTheTriggerFirstSoUndoRestoresIt() {
-        #expect(convert("**b**").0.keystrokes.first == .typed)
+        #expect(convert("**b**").keystrokes.first == .typed)
     }
 
     @Test(arguments: [
@@ -57,7 +56,7 @@ private func convert(
         ("[] ", [.checklist]), ("> ", [.blockQuote, .body]), ("`x`", [.paste, .highlight, .highlight]),
     ])
     func usesTheCommands(source: String, expected: [NotesCommand]) {
-        let commands = convert(source).0.keystrokes.compactMap { keystroke -> NotesCommand? in
+        let commands = convert(source).keystrokes.compactMap { keystroke -> NotesCommand? in
             if case .command(let command) = keystroke { command } else { nil }
         }
         #expect(commands == expected)
@@ -66,37 +65,37 @@ private func convert(
     @Test func keepsAHighlightThatIsAlreadyThere() {
         var marked = StyledRun("b")
         marked.highlight = .blue
-        let (conversion, _) = convert("a `b`", surrounding: marked, content: [marked])
+        let conversion = convert("a `b`", surrounding: marked, content: [marked])
         #expect(conversion.paste?.runs == [marked])
         #expect(conversion.keystrokes.last == .command(.paste))
     }
 
     @Test func switchesOffEveryStyleTheCaretInherits() {
-        let (italic, _) = convert("**a b**", content: [StyledRun("a "), StyledRun("b").adding(.italic)])
+        let italic = convert("**a b**", content: [StyledRun("a "), StyledRun("b").adding(.italic)])
         #expect(italic.keystrokes.suffix(2) == [.command(.bold), .command(.italic)])
 
-        let (nested, _) = convert("**a b**", content: [StyledRun("a "), StyledRun("b").adding(.strikethrough)])
+        let nested = convert("**a b**", content: [StyledRun("a "), StyledRun("b").adding(.strikethrough)])
         #expect(nested.paste?.runs.last == StyledRun(" "))
         #expect(nested.keystrokes.last == .deleteBackward)
     }
 
     @Test func boldEndsAfterTheClosingMarker() {
-        #expect(convert("**b**").0.keystrokes.last == .command(.bold))
-        #expect(convert("**b**", surrounding: StyledRun("").adding(.bold)).0.keystrokes.last == .command(.paste))
+        #expect(convert("**b**").keystrokes.last == .command(.bold))
+        #expect(convert("**b**", surrounding: StyledRun("").adding(.bold)).keystrokes.last == .command(.paste))
     }
 
     @Test func boldInHeadingOnlyDropsTheMarkers() {
-        let (conversion, _) = convert("**b**", inHeading: true)
+        let conversion = convert("**b**", inHeading: true)
         #expect(conversion.keystrokes.last == .command(.paste))
         #expect(conversion.paste?.runs == [StyledRun("b")])
     }
 
     @Test func checkedItemIsPastedChecked() {
-        #expect(convert("[x] ").0.paste?.isCheckedItem == true)
+        #expect(convert("[x] ").paste?.isCheckedItem == true)
     }
 
     @Test func linkKeepsItsAddress() {
-        #expect(convert("[docs](a.dev)").0.paste?.runs.first?.link == URL(string: "https://a.dev"))
+        #expect(convert("[docs](a.dev)").paste?.runs.first?.link == URL(string: "https://a.dev"))
     }
 }
 

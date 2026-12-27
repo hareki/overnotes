@@ -9,7 +9,7 @@ extension CGEventSource {
 
 extension CGEvent {
     /// A key going down and up again.
-    static func keyPress(_ keyCode: CGKeyCode, _ flags: CGEventFlags = [], from source: CGEventSource?) -> [CGEvent] {
+    static func keyPress(_ keyCode: CGKeyCode, _ flags: CGEventFlags, from source: CGEventSource?) -> [CGEvent] {
         [true, false].compactMap { keyDown in
             let event = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: keyDown)
             event?.flags = flags

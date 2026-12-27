@@ -7,15 +7,15 @@ public struct RecentTyping: Sendable {
     private static let maximumLength = 32
 
     private var text = ""
-    private var lastKeyPress: Duration = .zero
+    private var lastKeyPress = SuspendingClock().systemEpoch
 
     public init() {}
 
     /// - Parameters:
     ///   - typed: what the key press types, or nil for keys that edit or move. Input
     ///     tools such as OpenKey send several characters at once.
-    ///   - time: when the key was pressed, on any steady clock.
-    public mutating func record(_ typed: String?, at time: Duration) {
+    ///   - time: when the key was pressed.
+    public mutating func record(_ typed: String?, at time: SuspendingClock.Instant) {
         if hasSettled(at: time) { text = "" }
         lastKeyPress = time
         if let typed, typed.allSatisfy(\.isTextual) {
@@ -26,15 +26,15 @@ public struct RecentTyping: Sendable {
     }
 
     /// The character before the caret, or nil when typing alone does not tell.
-    public func lastCharacter(at time: Duration) -> Character? {
+    public func lastCharacter(at time: SuspendingClock.Instant) -> Character? {
         hasSettled(at: time) ? nil : text.last
     }
 
-    public func isReflected(in line: String, at time: Duration) -> Bool {
+    public func isReflected(in line: String, at time: SuspendingClock.Instant) -> Bool {
         hasSettled(at: time) || (!text.isEmpty && line.hasSuffix(text))
     }
 
-    private func hasSettled(at time: Duration) -> Bool {
+    private func hasSettled(at time: SuspendingClock.Instant) -> Bool {
         time - lastKeyPress > Self.settlingTime
     }
 }

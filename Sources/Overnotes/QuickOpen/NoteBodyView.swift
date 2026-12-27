@@ -19,13 +19,13 @@ private struct ParagraphView: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             marker
-            VStack(alignment: horizontalAlignment, spacing: 6) {
+            VStack(alignment: alignment.horizontal, spacing: 6) {
                 if !paragraph.spans.isEmpty || paragraph.attachments.isEmpty {
                     text
                 }
                 ForEach(paragraph.attachments.enumerated(), id: \.offset) { AttachmentView(type: $1) }
             }
-            .frame(maxWidth: .infinity, alignment: Alignment(horizontal: horizontalAlignment, vertical: .center))
+            .frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment.horizontal, vertical: .center))
         }
         .padding(.leading, CGFloat(paragraph.indent) * 20)
         .padding(.vertical, 2.5)
@@ -40,7 +40,7 @@ private struct ParagraphView: View {
         // An empty paragraph is as tall as one with text.
         let text = Text(paragraph.spans.isEmpty ? " " : paragraph.attributedText)
             .font(font)
-            .multilineTextAlignment(textAlignment)
+            .multilineTextAlignment(alignment.text)
         if paragraph.style == .monostyled {
             text
                 .padding(10)
@@ -83,19 +83,11 @@ private struct ParagraphView: View {
         }
     }
 
-    private var horizontalAlignment: HorizontalAlignment {
+    private var alignment: (horizontal: HorizontalAlignment, text: TextAlignment) {
         switch paragraph.alignment {
-        case .natural, .justified: .leading
-        case .center: .center
-        case .right: .trailing
-        }
-    }
-
-    private var textAlignment: TextAlignment {
-        switch paragraph.alignment {
-        case .natural, .justified: .leading
-        case .center: .center
-        case .right: .trailing
+        case .natural, .justified: (.leading, .leading)
+        case .center: (.center, .center)
+        case .right: (.trailing, .trailing)
         }
     }
 }

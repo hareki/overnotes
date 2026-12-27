@@ -43,7 +43,7 @@ final class NotesMenu {
         let layout = KeyboardLayout.current
         func search(_ element: AXUIElement) -> String? {
             for child in element.children {
-                if child.role == kAXMenuItemRole, Shortcut(of: child, on: layout) == shortcut {
+                if Shortcut(of: child, on: layout) == shortcut {
                     return child.value(kAXTitleAttribute)
                 }
                 if let title = search(child) { return title }

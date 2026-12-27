@@ -8,28 +8,19 @@ import OvernotesCore
 @MainActor @Observable
 final class Preferences {
     static let defaultQuickOpenShortcut = Shortcut(keyCode: kVK_ANSI_O, modifiers: cmdKey)!
+    private static let defaults = UserDefaults.standard
 
-    var quickOpenShortcut: Shortcut {
-        didSet { defaults.set(try? JSONEncoder().encode(quickOpenShortcut), forKey: "quickOpenShortcut") }
+    var quickOpenShortcut = defaults.data(forKey: "quickOpenShortcut")
+        .flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) } ?? defaultQuickOpenShortcut {
+        didSet { Self.defaults.set(try? JSONEncoder().encode(quickOpenShortcut), forKey: "quickOpenShortcut") }
     }
-    var formatsMarkdown: Bool {
-        didSet { defaults.set(formatsMarkdown, forKey: "formatsMarkdown") }
+    var formatsMarkdown = defaults.object(forKey: "formatsMarkdown") as? Bool ?? true {
+        didSet { Self.defaults.set(formatsMarkdown, forKey: "formatsMarkdown") }
     }
-    var showsSelectionToolbar: Bool {
-        didSet { defaults.set(showsSelectionToolbar, forKey: "showsSelectionToolbar") }
+    var showsSelectionToolbar = defaults.object(forKey: "showsSelectionToolbar") as? Bool ?? true {
+        didSet { Self.defaults.set(showsSelectionToolbar, forKey: "showsSelectionToolbar") }
     }
-
-    var showsAnimations: Bool {
-        didSet { defaults.set(showsAnimations, forKey: "showsAnimations") }
-    }
-
-    private let defaults = UserDefaults.standard
-
-    init() {
-        quickOpenShortcut = defaults.data(forKey: "quickOpenShortcut")
-            .flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) } ?? Self.defaultQuickOpenShortcut
-        formatsMarkdown = defaults.object(forKey: "formatsMarkdown") as? Bool ?? true
-        showsSelectionToolbar = defaults.object(forKey: "showsSelectionToolbar") as? Bool ?? true
-        showsAnimations = defaults.object(forKey: "showsAnimations") as? Bool ?? true
+    var showsAnimations = defaults.object(forKey: "showsAnimations") as? Bool ?? true {
+        didSet { Self.defaults.set(showsAnimations, forKey: "showsAnimations") }
     }
 }

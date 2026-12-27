@@ -22,9 +22,7 @@ final class NotesLifetime {
     init(onAttach: @escaping (NSRunningApplication) -> Void, onDetach: @escaping () -> Void) {
         self.onAttach = onAttach
         self.onDetach = onDetach
-    }
 
-    func start() {
         let workspace = NSWorkspace.shared
         observers = [
             workspace.notificationCenter.addObserver(of: workspace, for: .didLaunchApplication) {

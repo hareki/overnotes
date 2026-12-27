@@ -1,5 +1,4 @@
 import AppKit
-import Observation
 import OvernotesCore
 
 @MainActor
@@ -11,7 +10,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settings: SettingsWindow?
     private var menuBarItem: MenuBarItem?
     private var lifetime: NotesLifetime?
-    private var following: ObservationTracking.Token?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Task { await start() }
@@ -31,7 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             preferences: preferences,
             didOpen: { [weak self] in await self?.follow($0) },
             openSettings: { [weak self] in self?.settings?.show() })
-        let hotKey = ScopedHotKey(preferences.quickOpenShortcut) { [weak self] in
+        let hotKey = ScopedHotKey(preferences: preferences) { [weak self] in
             self?.session?.dismissToolbar()
             quickOpen.toggle(over: self?.session?.screen, openNote: self?.session?.shownNote)
         }
@@ -40,7 +38,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 preferences: preferences, hotKey: hotKey, access: NotesAccess(),
                 notesCommand: { self?.session?.title(ofCommandWith: $0) })
         }
-        let lifetime = NotesLifetime(
+        self.quickOpen = quickOpen
+        self.hotKey = hotKey
+        self.settings = settings
+        menuBarItem = MenuBarItem(openSettings: settings.show)
+        lifetime = NotesLifetime(
             onAttach: { [weak self, preferences] in
                 self?.session = NotesSession(process: $0, preferences: preferences)
             },
@@ -48,16 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.session = nil
                 quickOpen.close()
             })
-        self.quickOpen = quickOpen
-        self.hotKey = hotKey
-        self.settings = settings
-        menuBarItem = MenuBarItem(openSettings: settings.show)
-        self.lifetime = lifetime
 
-        following = withContinuousObservation(options: .didSet) { [preferences] _ in
-            hotKey.shortcut = preferences.quickOpenShortcut
-        }
-        lifetime.start()
         if hadSettingsOpen || !LaunchAgent.startedThisProcess { settings.show() }
         // Last: it may start a newer copy, which takes over the window only once it is open.
         try? LaunchAgent.repair()

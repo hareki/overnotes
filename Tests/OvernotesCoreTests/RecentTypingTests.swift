@@ -2,8 +2,8 @@ import Testing
 @testable import OvernotesCore
 
 @Suite struct RecentTypings {
-    private func typing(_ keys: [String?], every gap: Duration) -> (RecentTyping, Duration) {
-        var recent = RecentTyping(), time: Duration = .seconds(10)
+    private func typing(_ keys: [String?], every gap: Duration) -> (RecentTyping, SuspendingClock.Instant) {
+        var recent = RecentTyping(), time = SuspendingClock.now
         for key in keys {
             time += gap
             recent.record(key, at: time)

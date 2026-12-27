@@ -78,7 +78,7 @@ final class SelectionToolbarController {
         if selection != dismissed { dismissed = nil }
         guard dismissed == nil, !selection.isEmpty, let frame = frame(for: selection, in: editor) else { return hide() }
 
-        let described = selection.lowerBound..<min(selection.upperBound, selection.lowerBound + Self.describedLength)
+        let described = selection.prefix(Self.describedLength)
         model.styles = SelectionStyles(of: editor.attributedText(in: described))
         panel.setFrame(frame, display: true)
         show()
@@ -116,7 +116,7 @@ final class SelectionToolbarController {
     /// Above the selection, or below it when there is no room, or at the top of the
     /// visible text when the selection fills it. Nil when it is scrolled away.
     private func frame(for selection: Range<Int>, in editor: NoteEditor) -> NSRect? {
-        guard let bounds = editor.bounds(of: selection)?.flippedForAppKit,
+        guard let bounds = editor.bounds(of: selection),
               let visible = editor.visibleFrame.flatMap(Self.usableArea),
               bounds.maxY > visible.minY, bounds.minY < visible.maxY
         else { return nil }
@@ -134,9 +134,8 @@ final class SelectionToolbarController {
     }
 
     /// The part of the note that is on screen: a window can hang over an edge.
-    private static func usableArea(of frame: CGRect) -> NSRect? {
-        let frame = frame.flippedForAppKit
-        return NSScreen.showing(frame).map { frame.intersection($0.visibleFrame) }
+    private static func usableArea(of frame: NSRect) -> NSRect? {
+        NSScreen.showing(frame).map { frame.intersection($0.visibleFrame) }
     }
 
     // MARK: Commands

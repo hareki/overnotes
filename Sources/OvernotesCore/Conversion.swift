@@ -36,13 +36,13 @@ public struct Conversion: Equatable, Sendable {
         _ trigger: MarkdownTrigger, after prefix: String,
         describedAs text: NSAttributedString?, isUniform: (Range<Int>) -> Bool
     ) {
-        let paragraph = ParagraphDescription(of: text)
-        if paragraph.style == .monostyled { return nil }
+        let style = NotesCommand.paragraphStyle(of: text)
+        if style == .monostyled { return nil }
 
         switch trigger {
         // These commands are switches: using them again would remove the style.
-        case .paragraph(.checklist) where paragraph.style == .checklist,
-             .paragraph(.blockQuote) where paragraph.style == .blockQuote:
+        case .paragraph(.checklist) where style == .checklist,
+             .paragraph(.blockQuote) where style == .blockQuote:
             self.init(dropping: prefix)
         case .paragraph, .checkedItem:
             self.init(trigger, after: prefix)
@@ -57,13 +57,12 @@ public struct Conversion: Equatable, Sendable {
                 self.init(trigger, after: prefix, content: [StyledRun(content)])
                 return
             }
+            let inHeading = style?.isHeading == true
             let marker = text.attributes(at: source.lowerBound, effectiveRange: nil)
             self.init(
                 trigger, after: prefix,
-                surrounding: StyledRun("", attributes: marker, inHeading: paragraph.isHeading),
-                inHeading: paragraph.isHeading,
-                content: StyledRun.runs(
-                    in: text.attributedSubstring(from: NSRange(range)), inHeading: paragraph.isHeading))
+                surrounding: StyledRun("", attributes: marker, inHeading: inHeading), inHeading: inHeading,
+                content: StyledRun.runs(in: text.attributedSubstring(from: NSRange(range)), inHeading: inHeading))
         }
     }
 

@@ -17,7 +17,7 @@ struct SelectionToolbar: View {
         HStack(spacing: 0) {
             button(.showWritingTools, "apple.writing.tools")
             Divider().frame(height: 18).padding(.horizontal, 4)
-            menu("Paragraph Style", "textformat.alt", groups: Self.paragraphStyles, current: model.styles.paragraph)
+            paragraphStyleMenu
             button(.bold, "bold")
             button(.italic, "italic")
             button(.underline, "underline")
@@ -40,27 +40,26 @@ struct SelectionToolbar: View {
             .accessibilityLabel(command.name)
     }
 
-    private func menu(
-        _ name: String, _ symbol: String, groups: [[NotesCommand]], current: NotesCommand?
-    ) -> some View {
+    private var paragraphStyleMenu: some View {
         Menu {
-            ForEach(groups, id: \.self) { group in
+            ForEach(Self.paragraphStyles, id: \.self) { group in
                 Section {
                     ForEach(group, id: \.self) { command in
                         Toggle(command.name, isOn: .init(
-                            get: { command == current },
-                            set: { isOn in perform(isOn ? command : command.opposite) }))
+                            get: { isOn(command) },
+                            // Block Quote is a switch. Any other style goes back to Body.
+                            set: { perform($0 || command == .blockQuote ? command : .body) }))
                     }
                 }
             }
         } label: {
-            Image(systemName: symbol)
+            Image(systemName: "textformat.alt")
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
         .buttonStyle(ToolbarButtonStyle(isOn: false))
-        .help(name)
-        .accessibilityLabel(name)
+        .help("Paragraph Style")
+        .accessibilityLabel("Paragraph Style")
     }
 
     private func isOn(_ command: NotesCommand) -> Bool {
@@ -72,13 +71,6 @@ struct SelectionToolbar: View {
         [.bulletedList, .dashedList, .numberedList],
         [.blockQuote],
     ]
-}
-
-extension NotesCommand {
-    /// Runs when the command is chosen in a menu that shows it checked.
-    fileprivate var opposite: NotesCommand {
-        self == .blockQuote ? .blockQuote : .body
-    }
 }
 
 private struct ToolbarButtonStyle: ButtonStyle {

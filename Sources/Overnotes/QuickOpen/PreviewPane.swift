@@ -10,12 +10,12 @@ enum NotePreview {
 
 /// Shows the selected note as Notes would, or lists the notes of the selected folder.
 struct PreviewPane: View {
-    let destination: NoteDestination?
     let model: QuickOpenModel
     /// Stays on the previous selection until the preview of the next one is ready.
     @ViewState private var shown: (destination: NoteDestination, preview: NotePreview)?
 
     var body: some View {
+        let destination = model.selected?.destination
         ScrollView {
             if let shown {
                 VStack(alignment: .leading, spacing: 12) {

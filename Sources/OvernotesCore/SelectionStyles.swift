@@ -11,11 +11,10 @@ public struct SelectionStyles: Equatable {
     /// - Parameter text: The selection as Accessibility describes it, or nil if Notes
     ///   fails to.
     public init(of text: NSAttributedString?) {
-        let description = ParagraphDescription(of: text)
-        paragraph = description.style
+        paragraph = .paragraphStyle(of: text)
 
         guard let text else { return }
-        let runs = StyledRun.runs(in: text, inHeading: description.isHeading)
+        let runs = StyledRun.runs(in: text, inHeading: paragraph?.isHeading == true)
             .filter { !$0.text.allSatisfy(\.isWhitespace) }
         guard !runs.isEmpty else { return }
         let styles: [(NotesCommand, (StyledRun) -> Bool)] = [

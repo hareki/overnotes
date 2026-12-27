@@ -1,17 +1,17 @@
 import Foundation
 
 /// Scores how well a query matches a title, for ranking Quick Open results.
-public struct FuzzyMatch: Sendable {
-    public let score: Int
+struct FuzzyMatch {
+    let score: Int
     /// The characters of the title that the query matched, for highlighting.
-    public let matched: [String.Index]
+    let matched: [String.Index]
 
     static let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
 
     /// Matches when every character of `query` appears in `title` in order,
     /// ignoring case and diacritics. Spaces in the query are skipped, so
     /// "ap eco" finds "Apple Ecosystem".
-    public init?(_ query: String, in title: String) {
+    init?(_ query: String, in title: String) {
         var rest = query.filter { !$0.isWhitespace }[...]
         var score = 0
         var matched: [String.Index] = []
