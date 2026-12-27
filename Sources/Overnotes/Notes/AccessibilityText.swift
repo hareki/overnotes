@@ -17,8 +17,9 @@ extension StyledRun {
     init(_ text: String, attributes: [NSAttributedString.Key: Any], inHeading: Bool) {
         self.init(text)
         let font = (attributes[.accessibilityFontKey] as? [String: Any])?["AXFontName"] as? String ?? ""
-        bold = !inHeading && (font.contains("Bold") || font.contains("Emphasized"))
         italic = font.contains("Italic") || font.contains("Oblique")
+        // Italics replace the heading's own weight, so there bold has to be spelled out.
+        bold = (font.contains("Bold") || font.contains("Emphasized")) && (!inHeading || italic)
         underline = (attributes[.accessibilityUnderline] as? Int ?? 0) != 0
         strikethrough = attributes[.accessibilityStrikethrough] as? Bool ?? false
         if let link = attributes[.accessibilityLink] {
@@ -41,7 +42,6 @@ extension NSAttributedString.Key {
     static let accessibilityUnderline = NSAttributedString.Key("AXUnderline")
     static let accessibilityStrikethrough = NSAttributedString.Key("AXStrikethrough")
     static let accessibilityLink = NSAttributedString.Key("AXLink")
-    static let accessibilityAttachment = NSAttributedString.Key("AXAttachment")
     /// The paragraph style's name, then ", <Color> highlight" if highlighted.
     static let accessibilityStyleName = NSAttributedString.Key("AXStyleName")
     static let accessibilityAlignment = NSAttributedString.Key("AXATextAlignmentValue")

@@ -56,12 +56,24 @@ struct NoteEditor {
         guard start < caret else { return "" }
         guard let text: String = element.value(kAXStringForRangeParameterizedAttribute, for: (start..<caret).axValue)
         else { return nil }
-        guard let lineBreak = text.lastIndex(where: \.isNewline) else { return text }
+        guard let lineBreak = text.lastIndex(of: "\n") else { return text }
         return String(text[text.index(after: lineBreak)...])
     }
 
     func attributedText(in range: Range<Int>) -> NSAttributedString? {
         element.value(kAXAttributedStringForRangeParameterizedAttribute, for: range.axValue)
+    }
+
+    /// Whether all of `range` looks the same. Works in block quotes too, where
+    /// `attributedText(in:)` does not.
+    func isUniform(_ range: Range<Int>) -> Bool {
+        guard let data: Data = element.value(kAXRTFForRangeParameterizedAttribute, for: range.axValue),
+              let text = NSAttributedString(rtf: data, documentAttributes: nil), text.length > 0
+        else { return false }
+        let all = NSRange(location: 0, length: text.length)
+        var uniform = NSRange()
+        text.attributes(at: 0, longestEffectiveRange: &uniform, in: all)
+        return uniform == all
     }
 
     /// Where `range` is on screen, with the origin at the top left of the main display.

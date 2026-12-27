@@ -14,7 +14,9 @@ final class SelectionToolbarController {
     private let model = SelectionToolbarModel()
     private var observer: SelectionObserver?
     private var pendingUpdate: Task<Void, Never>?
-    private var mouseUpMonitor: Any?
+    private var mouseMonitor: Any?
+    /// The selection to leave alone until it changes.
+    private var dismissed: Range<Int>?
     private var scrollMonitor: Any?
     private lazy var panel = GlassPanel(takesKeyFocus: false, content: SelectionToolbar(model: model))
 
@@ -28,17 +30,26 @@ final class SelectionToolbarController {
     func start(pid: pid_t) {
         guard observer == nil else { return }
         observer = SelectionObserver(pid: pid) { [unowned self] in scheduleUpdate() }
-        mouseUpMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp) { [unowned self] _ in
-            MainActor.assumeIsolated { scheduleUpdate() }
+        // Reports clicks in Notes, not those on the toolbar itself.
+        mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [unowned self] in
+            let isDown = $0.type == .leftMouseDown
+            MainActor.assumeIsolated { isDown ? hide() : scheduleUpdate() }
         }
+        scheduleUpdate()
     }
 
     /// Call when Notes stops being the active app.
     func stop() {
         observer = nil
-        mouseUpMonitor.map(NSEvent.removeMonitor)
-        mouseUpMonitor = nil
+        mouseMonitor.map(NSEvent.removeMonitor)
+        mouseMonitor = nil
         pendingUpdate?.cancel()
+        hide()
+    }
+
+    /// Hides the toolbar until the selection changes.
+    func dismiss() {
+        dismissed = NoteEditor(focusedIn: application)?.selection
         hide()
     }
 
@@ -46,25 +57,26 @@ final class SelectionToolbarController {
 
     /// Waits for the selection to settle: it changes several times per key press,
     /// and constantly during a drag.
-    private func scheduleUpdate(after delay: Duration = .milliseconds(80)) {
+    private func scheduleUpdate() {
         // Undo selects the text it brings back, which is not a request to format it.
         if Self.isUndoing { return hide() }
         pendingUpdate?.cancel()
         pendingUpdate = Task {
-            try? await Task.sleep(for: delay)
+            try? await Task.sleep(for: .milliseconds(80))
             guard !Task.isCancelled, NSEvent.pressedMouseButtons & 1 == 0 else { return }
             update()
         }
     }
 
     private func update() {
-        guard let editor = NoteEditor(focusedIn: application),
-              let selection = editor.selection, !selection.isEmpty,
-              let frame = frame(for: selection, in: editor)
-        else { return hide() }
+        guard let editor = NoteEditor(focusedIn: application), let selection = editor.selection else { return hide() }
+        if selection != dismissed { dismissed = nil }
+        guard dismissed == nil, !selection.isEmpty, let frame = frame(for: selection, in: editor) else { return hide() }
+
         let described = selection.lowerBound..<min(selection.upperBound, selection.lowerBound + Self.describedLength)
         model.styles = SelectionStyles(of: editor.attributedText(in: described))
         panel.setFrame(frame, display: true)
+        panel.alphaValue = 1
         show()
     }
 
@@ -72,7 +84,11 @@ final class SelectionToolbarController {
         guard !panel.isVisible else { return }
         panel.orderFrontRegardless()
         scrollMonitor = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [unowned self] _ in
-            MainActor.assumeIsolated { scheduleUpdate(after: .milliseconds(16)) }
+            // A separate window can only trail behind scrolling text, so wait it out.
+            MainActor.assumeIsolated {
+                panel.alphaValue = 0
+                scheduleUpdate()
+            }
         }
     }
 
@@ -94,7 +110,7 @@ final class SelectionToolbarController {
     /// visible text when the selection fills it. Nil when it is scrolled away.
     private func frame(for selection: Range<Int>, in editor: NoteEditor) -> NSRect? {
         guard let bounds = editor.bounds(of: selection)?.flippedForAppKit,
-              let visible = editor.visibleFrame?.flippedForAppKit,
+              let visible = editor.visibleFrame.flatMap(Self.usableArea),
               bounds.maxY > visible.minY, bounds.minY < visible.maxY
         else { return nil }
 
@@ -110,14 +126,20 @@ final class SelectionToolbarController {
         return NSRect(origin: origin, size: bar).insetBy(dx: -SelectionToolbar.margin, dy: -SelectionToolbar.margin)
     }
 
+    /// The part of the note that is on screen: a window can hang over an edge.
+    private static func usableArea(of frame: CGRect) -> NSRect? {
+        let frame = frame.flippedForAppKit
+        return NSScreen.showing(frame).map { frame.intersection($0.visibleFrame) }
+    }
+
     // MARK: Commands
 
     private func perform(_ command: NotesCommand) {
-        menu.perform(command)
         switch command {
         // Notes opens its own panel at the selection.
-        case .showWritingTools, .addLink: hide()
+        case .showWritingTools, .addLink: dismiss()
         default: scheduleUpdate()
         }
+        menu.perform(command)
     }
 }

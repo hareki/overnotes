@@ -28,9 +28,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let hadSettingsOpen = await OtherCopies.quit()
 
         let quickOpen = QuickOpenController(
-            didOpen: { [weak self] in self?.follow($0) },
+            didOpen: { [weak self] in await self?.follow($0) },
             openSettings: { [weak self] in self?.settings?.show() })
         let hotKey = ScopedHotKey(preferences.quickOpenShortcut) { [weak self] in
+            self?.session?.dismissToolbar()
             quickOpen.toggle(over: self?.session?.screen, openNote: self?.session?.shownNote)
         }
         let settings = SettingsWindow(
@@ -60,8 +61,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         try? LaunchAgent.repair()
     }
 
-    private func follow(_ destination: NoteDestination) {
+    private func follow(_ destination: NoteDestination) async {
         guard case .note(let note) = destination else { return }
-        Task { await session?.focusEditor(of: note.identifier) }
+        await session?.focusEditor(of: note.identifier)
     }
 }

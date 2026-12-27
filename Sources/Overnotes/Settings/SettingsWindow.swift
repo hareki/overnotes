@@ -32,7 +32,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         window = nil
         // Gives the focus back to the app that had it. Otherwise Overnotes would stay
         // active without a window. A panel that opens later unhides the app.
-        NSApp.hide(nil)
+        if NSApp.isActive { NSApp.hide(nil) }
     }
 
     private func makeWindow() -> NSWindow {

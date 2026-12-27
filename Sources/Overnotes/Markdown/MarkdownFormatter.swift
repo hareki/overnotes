@@ -9,6 +9,10 @@ import OvernotesCore
 /// in its place as one batch of key presses. Notes handles queued key presses
 /// before it draws, so the note changes in a single step.
 final class MarkdownFormatter: @unchecked Sendable {
+    /// Typing waits for the answers of Notes, so give up early if it hangs. macOS
+    /// switches off a tap that takes a second.
+    private static let patience: Float = 0.25
+
     private let application: AXUIElement
     private let shortcuts: [NotesCommand: Shortcut]
     private var tap: KeyTap?
@@ -17,9 +21,8 @@ final class MarkdownFormatter: @unchecked Sendable {
     init?(pid: pid_t, shortcuts: [NotesCommand: Shortcut]) {
         application = AXUIElementCreateApplication(pid)
         self.shortcuts = shortcuts
-        // Typing waits for these answers, so give up early if Notes hangs.
-        AXUIElementSetMessagingTimeout(application, 0.25)
-        tap = KeyTap(pid: pid) { [unowned self] in verdict(on: $0) }
+        AXUIElementSetMessagingTimeout(application, Self.patience)
+        tap = KeyTap(pid: pid) { [self] in verdict(on: $0) }
         if tap == nil { return nil }
     }
 
@@ -30,8 +33,9 @@ final class MarkdownFormatter: @unchecked Sendable {
 
     private func verdict(on keyPress: CGEvent) -> KeyTap.Verdict {
         let isShortcut = !keyPress.flags.isDisjoint(with: [.maskCommand, .maskControl])
-        let typed = isShortcut ? nil : keyPress.typedCharacter
-        guard let typed, MarkdownTrigger.completers.contains(typed),
+        let typed = isShortcut ? nil : keyPress.typedText
+        guard let typed, let character = typed.first, typed.count == 1,
+              MarkdownTrigger.canComplete(with: character, after: recentTyping.lastCharacter(at: .uptime)),
               keyPress.getIntegerValueField(.keyboardEventAutorepeat) == 0,
               let line = currentLine()
         else {
@@ -41,24 +45,28 @@ final class MarkdownFormatter: @unchecked Sendable {
         guard recentTyping.isReflected(in: line.prefix, at: .uptime) else {
             return .hold(until: { [self] in
                 currentLine().map { recentTyping.isReflected(in: $0.prefix, at: .uptime) } ?? true
-            }, limit: .milliseconds(250))
+            })
         }
 
         recentTyping.record(typed, at: .uptime)
-        guard let trigger = MarkdownTrigger.completed(by: typed, after: line.prefix),
+        guard let trigger = MarkdownTrigger.completed(by: character, after: line.prefix),
               let conversion = conversion(for: trigger, on: line),
               let replacement = keyPresses(for: conversion, typed: keyPress)
         else { return .pass }
 
-        // What Notes shows from here on is not what was typed.
-        recentTyping.record(nil, at: .uptime)
-        guard let paste = conversion.paste else { return .replace(with: replacement) }
-        guard let length = line.editor.length, let clipboard = BorrowedClipboard(for: paste) else { return .pass }
-        return .replaceAndHold(
+        var clipboard: BorrowedClipboard?
+        if let paste = conversion.paste {
+            clipboard = BorrowedClipboard(for: paste)
+            guard clipboard != nil else { return .pass }
+        }
+        return .replace(
             with: replacement,
-            until: { (line.editor.length ?? length) < length },
-            limit: .seconds(2),
-            then: clipboard.restore)
+            until: { [self] in currentLine().map { !$0.prefix.hasPrefix(line.prefix) } ?? false },
+            then: { [self] in
+                clipboard?.restore()
+                // The line no longer ends with what was typed.
+                recentTyping = RecentTyping()
+            })
     }
 
     private struct Line {
@@ -69,8 +77,9 @@ final class MarkdownFormatter: @unchecked Sendable {
     }
 
     private func currentLine() -> Line? {
-        guard let editor = NoteEditor(focusedIn: application),
-              let selection = editor.selection, selection.isEmpty, !editor.isComposing,
+        guard let editor = NoteEditor(focusedIn: application) else { return nil }
+        AXUIElementSetMessagingTimeout(editor.element, Self.patience)
+        guard let selection = editor.selection, selection.isEmpty, !editor.isComposing,
               let prefix = editor.paragraphPrefix(upTo: selection.lowerBound)
         else { return nil }
         return Line(editor: editor, caret: selection.lowerBound, prefix: prefix)
@@ -94,19 +103,22 @@ final class MarkdownFormatter: @unchecked Sendable {
         case .paragraph: return Conversion(trigger, after: prefix)
 
         case .inline(_, let source, let range):
+            let text = prefix.substring(utf16: range)
+            // Attachments, mentions and tags would be lost.
+            guard !text.contains("\u{FFFC}") else { return nil }
             guard let attributed, let style else {
-                return Conversion(trigger, after: prefix, content: [StyledRun(prefix.substring(utf16: range))])
+                // Without a description, only plain content can be put back as it was.
+                let absolute = start + source.lowerBound..<start + source.upperBound
+                guard line.editor.isUniform(absolute) else { return nil }
+                return Conversion(trigger, after: prefix, content: [StyledRun(text)])
             }
             let marker = attributed.attributes(at: source.lowerBound, effectiveRange: nil)
-            let content = attributed.attributedSubstring(from: NSRange(range))
-            guard !content.containsAttachments(in: NSRange(location: 0, length: content.length)),
-                  !content.string.contains("\u{FFFC}")
-            else { return nil }
             return Conversion(
                 trigger, after: prefix,
                 surrounding: StyledRun("", attributes: marker, inHeading: style.isHeading),
                 inHeading: style.isHeading,
-                content: StyledRun.runs(in: content, inHeading: style.isHeading))
+                content: StyledRun.runs(
+                    in: attributed.attributedSubstring(from: NSRange(range)), inHeading: style.isHeading))
         }
     }
 
@@ -154,11 +166,11 @@ extension Duration {
 }
 
 extension CGEvent {
-    fileprivate var typedCharacter: Character? {
+    fileprivate var typedText: String? {
         var length = 0
-        var units = [UniChar](repeating: 0, count: 4)
+        // Input tools can send a whole syllable at once.
+        var units = [UniChar](repeating: 0, count: 32)
         keyboardGetUnicodeString(maxStringLength: units.count, actualStringLength: &length, unicodeString: &units)
-        let text = String(utf16CodeUnits: units, count: length)
-        return text.count == 1 ? text.first : nil
+        return length > 0 ? String(utf16CodeUnits: units, count: length) : nil
     }
 }

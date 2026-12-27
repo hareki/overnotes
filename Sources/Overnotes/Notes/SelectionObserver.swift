@@ -7,6 +7,7 @@ final class SelectionObserver {
     private static let notifications = [
         kAXSelectedTextChangedNotification, kAXFocusedUIElementChangedNotification,
         kAXFocusedWindowChangedNotification, kAXWindowMovedNotification, kAXWindowResizedNotification,
+        kAXWindowMiniaturizedNotification,
     ]
 
     private let onChange: () -> Void

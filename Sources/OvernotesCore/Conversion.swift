@@ -23,8 +23,7 @@ public enum Keystroke: Equatable, Sendable {
 /// through queued events before it draws again, so none of the steps show.
 ///
 /// Every conversion types the trigger's last character first. Undo then brings
-/// back exactly what was typed. A conversion that pastes always leaves the note
-/// shorter, which tells that Notes has taken the clipboard's content.
+/// back exactly what was typed.
 public struct Conversion: Equatable, Sendable {
     public struct Paste: Equatable, Sendable {
         public var runs: [StyledRun]
@@ -58,32 +57,21 @@ public struct Conversion: Equatable, Sendable {
             keystrokes += Self.commands(for: style).map(Keystroke.command)
 
         case .inline(let style, let source, _):
-            let styled = content.map { $0.adding(style) }
-            switch style {
-            case .bold where !inHeading, .italic where !inHeading:
-                replace(source, of: prefix, with: Paste(runs: styled))
-                // The caret inherits the new style; switch it off for what follows.
-                if style == .bold, !surrounding.bold { keystrokes.append(.command(.bold)) }
-                if style == .italic, !surrounding.italic { keystrokes.append(.command(.italic)) }
-            case .strikethrough:
-                // Strikethrough has no shortcut to switch it off, so the caret
-                // picks up the plain style from a placeholder instead.
-                var placeholder = surrounding
-                placeholder.text = " "
-                replace(source, of: prefix, with: Paste(runs: styled + [placeholder]))
-                keystrokes.append(.deleteBackward)
-            case .bold:
+            let command: NotesCommand? = switch style {
+            // Applies the highlight color last picked in Notes.
+            case .highlight: .highlight
+            // Pasted italics would lose the heading's own weight.
+            case .italic where inHeading: .italic
+            default: nil
+            }
+            if let command {
                 replace(source, of: prefix, with: Paste(runs: content))
-            case .italic:
-                // Pasted italics would lose the heading's own weight.
-                replace(source, of: prefix, with: Paste(runs: content))
-                apply(.italic, to: content)
-            case .highlight:
-                // Notes' own command applies the highlight color last picked there.
-                replace(source, of: prefix, with: Paste(runs: content))
-                apply(.highlight, to: content)
-            case .link:
-                replace(source, of: prefix, with: Paste(runs: styled))
+                apply(command, to: content)
+                keystrokes += Self.ending(content.last, in: surrounding, inHeading: inHeading)
+            } else {
+                // Headings are bold by themselves, so there the markers only go away.
+                let runs = style == .bold && inHeading ? content : content.map { $0.adding(style) }
+                pasteInline(runs, over: source, of: prefix, surrounding: surrounding, inHeading: inHeading)
             }
         }
     }
@@ -114,6 +102,36 @@ public struct Conversion: Equatable, Sendable {
         keystrokes += Array(repeating: .selectBackward, count: characters(in: range, of: prefix) + 1)
         keystrokes.append(.command(.paste))
         self.paste = paste
+    }
+
+    /// Pastes `runs` so that text typed next is in the surrounding style again,
+    /// although the caret inherits the style of the last run.
+    private mutating func pasteInline(
+        _ runs: [StyledRun], over source: Range<Int>, of prefix: String, surrounding: StyledRun, inHeading: Bool
+    ) {
+        let last = runs.last
+        let cannotBeSwitchedOff = (last?.strikethrough == true && !surrounding.strikethrough)
+            || (last?.highlight != nil && surrounding.highlight == nil)
+        if cannotBeSwitchedOff {
+            // Take the surrounding style from a placeholder. Undo needs one more step.
+            var placeholder = surrounding
+            placeholder.text = " "
+            replace(source, of: prefix, with: Paste(runs: runs + [placeholder]))
+            keystrokes.append(.deleteBackward)
+        } else {
+            replace(source, of: prefix, with: Paste(runs: runs))
+            keystrokes += Self.ending(last, in: surrounding, inHeading: inHeading)
+        }
+    }
+
+    /// The shortcuts that switch off what the caret inherits from `run`.
+    private static func ending(_ run: StyledRun?, in surrounding: StyledRun, inHeading: Bool) -> [Keystroke] {
+        guard let run else { return [] }
+        var commands: [NotesCommand] = []
+        if run.bold, !surrounding.bold, !inHeading { commands.append(.bold) }
+        if run.italic, !surrounding.italic { commands.append(.italic) }
+        if run.underline, !surrounding.underline { commands.append(.underline) }
+        return commands.map(Keystroke.command)
     }
 
     /// Runs `command` on the content just pasted, then switches it off at the caret.

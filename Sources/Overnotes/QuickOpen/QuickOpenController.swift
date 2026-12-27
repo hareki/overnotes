@@ -7,17 +7,18 @@ import OvernotesCore
 @MainActor
 final class QuickOpenController: NSObject, NSWindowDelegate {
     private let database: URL
-    private let didOpen: (NoteDestination) -> Void
+    private let didOpen: (NoteDestination) async -> Void
     private let openSettings: () -> Void
     private var panel: GlassPanel?
     private var model: QuickOpenModel?
 
     /// - Parameters:
-    ///   - didOpen: Runs once Notes has been told what to show.
+    ///   - didOpen: Runs once Notes has been told what to show. The panel keeps the
+    ///     keyboard until it returns.
     ///   - openSettings: Runs for the gear button, after the panel closed.
     init(
         database: URL = NoteStore.notesDatabase,
-        didOpen: @escaping (NoteDestination) -> Void,
+        didOpen: @escaping (NoteDestination) async -> Void,
         openSettings: @escaping () -> Void
     ) {
         self.database = database
@@ -60,10 +61,15 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
     }
 
     private func open(_ destination: NoteDestination) {
-        close()
+        guard let panel, panel.alphaValue > 0 else { return }
+        // Seems closed at once, but catches what is typed before the note appears.
+        // Notes would put it into the note it still shows.
+        panel.alphaValue = 0
         Task {
-            guard (try? await NSWorkspace.shared.open(destination.url, configuration: .init())) != nil else { return }
-            didOpen(destination)
+            if (try? await NSWorkspace.shared.open(destination.url, configuration: .init())) != nil {
+                await didOpen(destination)
+            }
+            if self.panel === panel { close() }
         }
     }
 }

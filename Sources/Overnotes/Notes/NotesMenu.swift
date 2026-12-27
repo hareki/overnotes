@@ -16,17 +16,19 @@ final class NotesMenu {
     /// were clicked while dimmed.
     func perform(_ command: NotesCommand) {
         if let item = items[command], item.press() { return }
-        items[command] = find(command)
+        items[command] = menuBar.flatMap { find(command, in: $0) }
         items[command]?.press()
     }
 
     /// The shortcuts as they are set in Notes, including ones changed in System
     /// Settings.
+    /// Empty when Notes does not answer.
     func shortcuts() -> [NotesCommand: Shortcut] {
+        guard let menuBar else { return [:] }
         let layout = KeyboardLayout.current
         var shortcuts: [NotesCommand: Shortcut] = [:]
         for command in NotesCommand.allCases {
-            guard let item = find(command) else { continue }
+            guard let item = find(command, in: menuBar) else { continue }
             items[command] = item
             shortcuts[command] = Shortcut(of: item, on: layout)
         }
@@ -44,12 +46,13 @@ final class NotesMenu {
             }
             return nil
         }
-        return application.value(kAXMenuBarAttribute).flatMap(search)
+        return menuBar.flatMap(search)
     }
 
-    private func find(_ command: NotesCommand) -> AXUIElement? {
-        guard let menuBar: AXUIElement = application.value(kAXMenuBarAttribute) else { return nil }
-        return command.menuPath.reduce(menuBar as AXUIElement?) { parent, title in
+    private var menuBar: AXUIElement? { application.value(kAXMenuBarAttribute) }
+
+    private func find(_ command: NotesCommand, in menuBar: AXUIElement) -> AXUIElement? {
+        command.menuPath.reduce(menuBar as AXUIElement?) { parent, title in
             guard let parent else { return nil }
             let entries = parent.children.flatMap { $0.role == kAXMenuRole ? $0.children : [$0] }
             return entries.first { $0.value(kAXTitleAttribute) == title }

@@ -65,6 +65,7 @@ private func content(of trigger: MarkdownTrigger?, in text: String) -> String? {
 
     @Test(arguments: [
         "2 * 3 * 4", "**", "****", "** a**", "**a **", "* a*", "a*b*", "a == b == c", "~~~~", "x**y**",
+        "(1+r)*(1+r)*P", "A[i]*B[j]*2", "f(x)==y && g==z",
     ])
     func ignored(text: String) {
         #expect(firstTrigger(typing: text) == nil)
@@ -75,6 +76,7 @@ private func content(of trigger: MarkdownTrigger?, in text: String) -> String? {
     @Test(arguments: [
         ("[docs](https://a.dev/x)", "docs", "https://a.dev/x"),
         ("see [docs](a.dev)", "docs", "https://a.dev"),
+        ("[api](a.dev:8080/x)", "api", "https://a.dev:8080/x"),
         ("[mail](mailto:a@b.co)", "mail", "mailto:a@b.co"),
         ("[tên](https://vi.dev)", "tên", "https://vi.dev"),
     ])
@@ -91,5 +93,20 @@ private func content(of trigger: MarkdownTrigger?, in text: String) -> String? {
     @Test(arguments: ["[a](b)", "[](https://a.dev)", "f(x)", "[a] (https://a.dev)"])
     func ignored(text: String) {
         #expect(firstTrigger(typing: text) == nil)
+    }
+}
+
+@Suite struct Candidates {
+    @Test func spaceMattersOnlyAfterALineMarker() {
+        #expect(MarkdownTrigger.canComplete(with: " ", after: "#"))
+        #expect(MarkdownTrigger.canComplete(with: " ", after: "`"))
+        #expect(!MarkdownTrigger.canComplete(with: " ", after: "t"))
+        #expect(MarkdownTrigger.canComplete(with: " ", after: nil))
+    }
+
+    @Test func everyTriggerCompletesWithACandidate() {
+        for text in ["# ", "### ", "[] ", "[x] ", "``` ", "> ", "**b**", "*i*", "~~s~~", "==h==", "[a](b.co)"] {
+            #expect(MarkdownTrigger.canComplete(with: text.last!, after: text.dropLast().last), "\(text)")
+        }
     }
 }

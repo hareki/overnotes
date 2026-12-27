@@ -23,9 +23,16 @@ public enum MarkdownTrigger: Equatable, Sendable {
 }
 
 extension MarkdownTrigger {
-    /// The characters that can complete a trigger. Everything else can be ignored
-    /// without looking at the text.
-    public static let completers: Set<Character> = [" ", "*", "~", "=", ")"]
+    /// Whether it is worth looking at the text at all.
+    /// - Parameter last: the character before the caret, or nil if unknown.
+    public static func canComplete(with typed: Character, after last: Character?) -> Bool {
+        switch typed {
+        // Typed after every word, but only these end a line marker.
+        case " ": last.map { "#]`>".contains($0) } ?? true
+        case "*", "~", "=", ")": true
+        default: false
+        }
+    }
 
     /// - Parameters:
     ///   - typed: the character about to be inserted at the caret.
@@ -77,7 +84,8 @@ extension MarkdownTrigger {
         guard let runEnd = text[..<contentEnd].lastIndex(of: mark).map({ $0 + 1 }) else { return nil }
         let runStart = text[..<runEnd].lastIndex { $0 != mark }.map { $0 + 1 } ?? 0
         guard runEnd - runStart == width, !isSpace(text[runEnd]) else { return nil }
-        guard runStart == 0 || !isWordUnit(text[runStart - 1]) else { return nil }
+        // After an operand these are operators: `a*b*c`, `(a+b)*c*d`, `f(x)==y`.
+        guard runStart == 0 || !endsOperand(text[runStart - 1]) else { return nil }
 
         return .inline(style, source: runStart..<text.count, content: runEnd..<contentEnd)
     }
@@ -95,7 +103,10 @@ extension MarkdownTrigger {
     }
 
     private static func url(from text: String) -> URL? {
-        if let url = URL(string: text), url.scheme != nil { return url }
+        // In `a.dev:8080` the host would pass for a scheme.
+        if let url = URL(string: text), let scheme = url.scheme, !scheme.contains("."), scheme != "localhost" {
+            return url
+        }
         guard text.contains("."), !text.hasPrefix(".") else { return nil }
         return URL(string: "https://" + text)
     }
@@ -108,7 +119,8 @@ extension MarkdownTrigger {
         Unicode.Scalar(unit).map(CharacterSet.whitespacesAndNewlines.contains) ?? false
     }
 
-    private static func isWordUnit(_ unit: UInt16) -> Bool {
-        Unicode.Scalar(unit).map(CharacterSet.alphanumerics.contains) ?? false
+    private static func endsOperand(_ unit: UInt16) -> Bool {
+        let operandEnds = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: ")]}"))
+        return Unicode.Scalar(unit).map(operandEnds.contains) ?? false
     }
 }

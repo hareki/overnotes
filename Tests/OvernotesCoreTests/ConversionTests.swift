@@ -48,6 +48,31 @@ private func convert(_ source: String, surrounding: StyledRun = StyledRun("")) -
         #expect(convert("**b**").0.keystrokes.first == .typed)
     }
 
+    @Test(arguments: [
+        ("# ", [NotesCommand.title]), ("## ", [.heading]), ("### ", [.subheading]), ("``` ", [.monostyled]),
+        ("[] ", [.checklist]), ("> ", [.blockQuote, .body]), ("==x==", [.paste, .highlight, .highlight]),
+    ])
+    func usesTheCommands(source: String, expected: [NotesCommand]) {
+        let commands = convert(source).0.keystrokes.compactMap { keystroke -> NotesCommand? in
+            if case .command(let command) = keystroke { command } else { nil }
+        }
+        #expect(commands == expected)
+    }
+
+    @Test func switchesOffEveryStyleTheCaretInherits() {
+        var italic = StyledRun("b")
+        italic.italic = true
+        let trigger = MarkdownTrigger.completed(by: "*", after: "**a b*")!
+        let conversion = Conversion(trigger, after: "**a b*", content: [StyledRun("a "), italic])
+        #expect(conversion.keystrokes.suffix(2) == [.command(.bold), .command(.italic)])
+
+        var struck = StyledRun("b")
+        struck.strikethrough = true
+        let nested = Conversion(trigger, after: "**a b*", content: [StyledRun("a "), struck])
+        #expect(nested.paste?.runs.last == StyledRun(" "))
+        #expect(nested.keystrokes.last == .deleteBackward)
+    }
+
     @Test func boldEndsAfterTheClosingMarker() {
         #expect(convert("**b**").0.keystrokes.last == .command(.bold))
         var bold = StyledRun("")
@@ -77,5 +102,27 @@ private func convert(_ source: String, surrounding: StyledRun = StyledRun("")) -
         bold.bold = true
         let data = NotesRichText.encode([StyledRun("a"), bold], in: nil)
         #expect(Array(data) == [0x12, 2, 0x61, 0x62, 0x2a, 2, 0x08, 1, 0x2a, 4, 0x08, 1, 0x28, 1])
+    }
+
+    /// `NoteBody` is held to data that Notes encoded, so it can vouch for ours.
+    @Test func readsBackAsWritten() throws {
+        var bold = StyledRun("đậm "), struck = StyledRun("👍🏽"), marked = StyledRun("x"), link = StyledRun("docs")
+        bold.bold = true
+        bold.underline = true
+        struck.italic = true
+        struck.strikethrough = true
+        marked.highlight = .mint
+        link.link = URL(string: "https://a.dev/x")
+        let runs = [bold, struck, marked, link]
+
+        var version = ProtobufWriter(), document = ProtobufWriter()
+        version.write(NotesRichText.encode(runs, in: .init(.checklist, checked: true)), field: 3)
+        document.write(version.data, field: 2)
+        let paragraphs = try NoteBody(compressed: Run.gzip(document.data)).paragraphs
+
+        #expect(paragraphs.count == 1)
+        #expect(paragraphs.first?.style == .checklist)
+        #expect(paragraphs.first?.isChecked == true)
+        #expect(paragraphs.first?.spans.map(\.run) == runs)
     }
 }

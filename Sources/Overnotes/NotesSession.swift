@@ -14,6 +14,7 @@ final class NotesSession {
     private var formatter: MarkdownFormatter?
     private var toolbar: SelectionToolbarController?
     private var activations: [any NSObjectProtocol] = []
+    private var retry: Task<Void, Never>?
 
     init(process: NSRunningApplication, preferences: Preferences) {
         self.process = process
@@ -34,6 +35,7 @@ final class NotesSession {
 
     isolated deinit {
         activations.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
+        retry?.cancel()
         formatter?.stop()
         toolbar?.stop()
     }
@@ -58,13 +60,22 @@ final class NotesSession {
 
     private func startFormatter() {
         guard formatter == nil else { return }
-        // Empty until the user lets Overnotes control Notes.
         if shortcuts.isEmpty { shortcuts = menu.shortcuts() }
-        guard !shortcuts.isEmpty else { return }
+        guard !shortcuts.isEmpty else {
+            // Notes is still busy launching, or may not be controlled yet.
+            retry?.cancel()
+            retry = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                if !Task.isCancelled { self?.update() }
+            }
+            return
+        }
         formatter = MarkdownFormatter(pid: process.processIdentifier, shortcuts: shortcuts)
     }
 
     // MARK: For Quick Open and Settings
+
+    func dismissToolbar() { toolbar?.dismiss() }
 
     var shownNote: String? { NoteEditor(shownIn: application)?.noteIdentifier }
 
@@ -73,7 +84,7 @@ final class NotesSession {
         guard let window: AXUIElement = application.value(kAXFocusedWindowAttribute),
               let frame = window.value("AXFrame", as: AXValue.self)?.rect?.flippedForAppKit
         else { return nil }
-        return NSScreen.screens.max { $0.frame.overlap(with: frame) < $1.frame.overlap(with: frame) }
+        return .showing(frame)
     }
 
     /// Puts the caret in a note that Notes is about to show.
@@ -89,19 +100,5 @@ final class NotesSession {
 
     func title(ofCommandWith shortcut: Shortcut) -> String? {
         menu.title(ofCommandWith: shortcut)
-    }
-}
-
-extension NSRect {
-    /// Accessibility measures from the top left of the main display, AppKit from its
-    /// bottom left.
-    var flippedForAppKit: NSRect {
-        let height = NSScreen.screens.first?.frame.maxY ?? 0
-        return NSRect(x: minX, y: height - maxY, width: width, height: self.height)
-    }
-
-    fileprivate func overlap(with other: NSRect) -> CGFloat {
-        let shared = intersection(other)
-        return shared.width * shared.height
     }
 }
