@@ -37,7 +37,7 @@ private func convert(_ source: String, surrounding: StyledRun = StyledRun("")) -
         ("say **bold**", "say bold"),
         ("👩‍👩‍👧 *đậm*", "👩‍👩‍👧 đậm"),
         ("~~👍🏽 gone~~", "👍🏽 gone"),
-        ("a ==mark==", "a mark"),
+        ("a `mark`", "a mark"),
         ("see [docs](a.dev)", "see docs"),
     ])
     func leavesOnlyTheContent(source: String, expected: String) {
@@ -50,13 +50,22 @@ private func convert(_ source: String, surrounding: StyledRun = StyledRun("")) -
 
     @Test(arguments: [
         ("# ", [NotesCommand.title]), ("## ", [.heading]), ("### ", [.subheading]), ("``` ", [.monostyled]),
-        ("[] ", [.checklist]), ("> ", [.blockQuote, .body]), ("==x==", [.paste, .highlight, .highlight]),
+        ("[] ", [.checklist]), ("> ", [.blockQuote, .body]), ("`x`", [.paste, .highlight, .highlight]),
     ])
     func usesTheCommands(source: String, expected: [NotesCommand]) {
         let commands = convert(source).0.keystrokes.compactMap { keystroke -> NotesCommand? in
             if case .command(let command) = keystroke { command } else { nil }
         }
         #expect(commands == expected)
+    }
+
+    @Test func keepsAHighlightThatIsAlreadyThere() {
+        var marked = StyledRun("b")
+        marked.highlight = .blue
+        let trigger = MarkdownTrigger.completed(by: "`", after: "a `b")!
+        let conversion = Conversion(trigger, after: "a `b", surrounding: marked, content: [marked])
+        #expect(conversion.paste?.runs == [marked])
+        #expect(conversion.keystrokes.last == .command(.paste))
     }
 
     @Test func switchesOffEveryStyleTheCaretInherits() {

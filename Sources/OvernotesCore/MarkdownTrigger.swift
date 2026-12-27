@@ -29,7 +29,7 @@ extension MarkdownTrigger {
         switch typed {
         // Typed after every word, but only these end a line marker.
         case " ": last.map { "#]`>".contains($0) } ?? true
-        case "*", "~", "=", ")": true
+        case "*", "~", "`", ")": true
         default: false
         }
     }
@@ -42,7 +42,7 @@ extension MarkdownTrigger {
         case " ": lineTrigger(prefix)
         case "*": delimited(prefix, by: "**", as: .bold) ?? delimited(prefix, by: "*", as: .italic)
         case "~": delimited(prefix, by: "~~", as: .strikethrough)
-        case "=": delimited(prefix, by: "==", as: .highlight)
+        case "`": delimited(prefix, by: "`", as: .highlight)
         case ")": link(prefix)
         default: nil
         }
@@ -84,7 +84,7 @@ extension MarkdownTrigger {
         guard let runEnd = text[..<contentEnd].lastIndex(of: mark).map({ $0 + 1 }) else { return nil }
         let runStart = text[..<runEnd].lastIndex { $0 != mark }.map { $0 + 1 } ?? 0
         guard runEnd - runStart == width, !isSpace(text[runEnd]) else { return nil }
-        // After an operand these are operators: `a*b*c`, `(a+b)*c*d`, `f(x)==y`.
+        // After an operand these are operators: `a*b*c`, `(a+b)*c*d`.
         guard runStart == 0 || !endsOperand(text[runStart - 1]) else { return nil }
 
         return .inline(style, source: runStart..<text.count, content: runEnd..<contentEnd)

@@ -58,8 +58,9 @@ public struct Conversion: Equatable, Sendable {
 
         case .inline(let style, let source, _):
             let command: NotesCommand? = switch style {
-            // Applies the highlight color last picked in Notes.
-            case .highlight: .highlight
+            // Applies the highlight color last picked in Notes. On highlighted text it
+            // would take the highlight away.
+            case .highlight where !content.allSatisfy { $0.highlight != nil }: .highlight
             // Pasted italics would lose the heading's own weight.
             case .italic where inHeading: .italic
             default: nil

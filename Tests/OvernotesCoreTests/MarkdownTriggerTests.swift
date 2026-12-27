@@ -43,7 +43,8 @@ private func content(of trigger: MarkdownTrigger?, in text: String) -> String? {
         ("**bold**", InlineStyle.bold, "bold"),
         ("*italic*", .italic, "italic"),
         ("~~gone~~", .strikethrough, "gone"),
-        ("==mark==", .highlight, "mark"),
+        ("`mark`", .highlight, "mark"),
+        ("say `two words`", .highlight, "two words"),
         ("say **two words**", .bold, "two words"),
         ("đây là **chữ đậm**", .bold, "chữ đậm"),
         ("👩‍👩‍👧 *hi*", .italic, "hi"),
@@ -64,8 +65,8 @@ private func content(of trigger: MarkdownTrigger?, in text: String) -> String? {
     }
 
     @Test(arguments: [
-        "2 * 3 * 4", "**", "****", "** a**", "**a **", "* a*", "a*b*", "a == b == c", "~~~~", "x**y**",
-        "(1+r)*(1+r)*P", "A[i]*B[j]*2", "f(x)==y && g==z",
+        "2 * 3 * 4", "**", "****", "** a**", "**a **", "* a*", "a*b*", "==mark==", "~~~~", "x**y**",
+        "(1+r)*(1+r)*P", "A[i]*B[j]*2", "``", "```", "```swift`", "` a`", "`a `",
     ])
     func ignored(text: String) {
         #expect(firstTrigger(typing: text) == nil)
@@ -105,7 +106,7 @@ private func content(of trigger: MarkdownTrigger?, in text: String) -> String? {
     }
 
     @Test func everyTriggerCompletesWithACandidate() {
-        for text in ["# ", "### ", "[] ", "[x] ", "``` ", "> ", "**b**", "*i*", "~~s~~", "==h==", "[a](b.co)"] {
+        for text in ["# ", "### ", "[] ", "[x] ", "``` ", "> ", "**b**", "*i*", "~~s~~", "`h`", "[a](b.co)"] {
             #expect(MarkdownTrigger.canComplete(with: text.last!, after: text.dropLast().last), "\(text)")
         }
     }

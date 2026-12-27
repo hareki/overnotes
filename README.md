@@ -15,21 +15,21 @@ macOS starts Overnotes when Notes opens, and it ends when Notes quits. Nothing r
 
 ## Markdown
 
-| Type            | You get           |
-| --------------- | ----------------- |
-| `# `            | Title             |
-| `## `           | Heading           |
-| `### `          | Subheading        |
-| `[] `           | Checklist         |
-| `[x] `          | Checked item      |
-| ` ``` `         | Monostyled        |
-| `> `            | Block quote       |
-| `--- `          | Divider           |
-| `**bold**`      | Bold              |
-| `*italic*`      | Italic            |
-| `~~strike~~`    | Strikethrough     |
-| `==highlight==` | Highlight         |
-| `[name](url)`   | Link              |
+| Type              | You get       |
+| ----------------- | ------------- |
+| `# `              | Title         |
+| `## `             | Heading       |
+| `### `            | Subheading    |
+| `[] `             | Checklist     |
+| `[x] `            | Checked item  |
+| ` ``` `           | Monostyled    |
+| `> `              | Block quote   |
+| `--- `            | Divider       |
+| `**bold**`        | Bold          |
+| `*italic*`        | Italic        |
+| `~~strike~~`      | Strikethrough |
+| `` `highlight` `` | Highlight     |
+| `[name](url)`     | Link          |
 
 Notes converts `--- `, `* `, `- ` and `1. ` itself while Edit > Substitutions > Smart Lists is on.
 Markdown is left alone in Monostyled paragraphs. Highlights use the color last picked in Notes.
