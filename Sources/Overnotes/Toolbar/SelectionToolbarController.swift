@@ -93,8 +93,8 @@ final class SelectionToolbarController {
     /// Above the selection, or below it when there is no room, or at the top of the
     /// visible text when the selection fills it. Nil when it is scrolled away.
     private func frame(for selection: Range<Int>, in editor: NoteEditor) -> NSRect? {
-        guard let bounds = editor.bounds(of: selection).map(Self.cocoaRect),
-              let visible = editor.visibleFrame.map(Self.cocoaRect),
+        guard let bounds = editor.bounds(of: selection)?.flippedForAppKit,
+              let visible = editor.visibleFrame?.flippedForAppKit,
               bounds.maxY > visible.minY, bounds.minY < visible.maxY
         else { return nil }
 
@@ -108,13 +108,6 @@ final class SelectionToolbarController {
         }
         origin.x = max(visible.minX + Self.gap, min(origin.x, visible.maxX - Self.gap - bar.width))
         return NSRect(origin: origin, size: bar).insetBy(dx: -SelectionToolbar.margin, dy: -SelectionToolbar.margin)
-    }
-
-    /// Accessibility measures from the top left of the main display, AppKit from its
-    /// bottom left.
-    private static func cocoaRect(_ rect: CGRect) -> NSRect {
-        let height = NSScreen.screens.first?.frame.maxY ?? 0
-        return NSRect(x: rect.minX, y: height - rect.maxY, width: rect.width, height: rect.height)
     }
 
     // MARK: Commands

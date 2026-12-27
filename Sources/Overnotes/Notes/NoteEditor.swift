@@ -2,9 +2,13 @@ import AppKit
 import ApplicationServices
 import OvernotesCore
 
-/// The text area of the note that has keyboard focus.
+/// The text area that shows a note.
 struct NoteEditor {
+    private static let identifierPrefix = "Note[id="
+
     let element: AXUIElement
+    /// The identifier that Notes' links and database use for the note.
+    let noteIdentifier: String
 
     /// Fails when focus is somewhere else, such as the search field or a table.
     init?(focusedIn application: AXUIElement) {
@@ -12,12 +16,31 @@ struct NoteEditor {
         self.init(focused)
     }
 
-    init?(_ element: AXUIElement) {
+    /// The editor in the front window, whether or not it has focus.
+    init?(shownIn application: AXUIElement) {
+        func search(_ element: AXUIElement, depth: Int) -> NoteEditor? {
+            if let editor = NoteEditor(element) { return editor }
+            // Notes and folders are listed in these. They can be long, and hold no editor.
+            let lists = [kAXOutlineRole, kAXTableRole, kAXListRole]
+            guard depth > 0, !lists.contains(element.role ?? "") else { return nil }
+            for child in element.children {
+                if let editor = search(child, depth: depth - 1) { return editor }
+            }
+            return nil
+        }
+        guard let window: AXUIElement = application.value(kAXFocusedWindowAttribute),
+              let editor = search(window, depth: 6)
+        else { return nil }
+        self = editor
+    }
+
+    private init?(_ element: AXUIElement) {
         guard element.role == kAXTextAreaRole,
               let identifier: String = element.value(kAXIdentifierAttribute),
-              identifier.hasPrefix("Note[id=")
+              identifier.hasPrefix(Self.identifierPrefix)
         else { return nil }
         self.element = element
+        noteIdentifier = String(identifier.dropFirst(Self.identifierPrefix.count).dropLast())
     }
 
     var selection: Range<Int>? { element.range(kAXSelectedTextRangeAttribute) }

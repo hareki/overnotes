@@ -1,4 +1,5 @@
 import ApplicationServices
+import Carbon.HIToolbox
 import OvernotesCore
 
 /// Finds commands in Notes' menu bar and runs them without opening a menu.
@@ -21,15 +22,29 @@ final class NotesMenu {
 
     /// The shortcuts as they are set in Notes, including ones changed in System
     /// Settings.
-    func shortcuts() -> [NotesCommand: KeyEquivalent] {
+    func shortcuts() -> [NotesCommand: Shortcut] {
         let layout = KeyboardLayout.current
-        var shortcuts: [NotesCommand: KeyEquivalent] = [:]
+        var shortcuts: [NotesCommand: Shortcut] = [:]
         for command in NotesCommand.allCases {
             guard let item = find(command) else { continue }
             items[command] = item
-            shortcuts[command] = KeyEquivalent(menuItem: item, layout: layout)
+            shortcuts[command] = Shortcut(of: item, on: layout)
         }
         return shortcuts
+    }
+
+    func title(ofCommandWith shortcut: Shortcut) -> String? {
+        let layout = KeyboardLayout.current
+        func search(_ element: AXUIElement) -> String? {
+            for child in element.children {
+                if child.role == kAXMenuItemRole, Shortcut(of: child, on: layout) == shortcut {
+                    return child.value(kAXTitleAttribute)
+                }
+                if let title = search(child) { return title }
+            }
+            return nil
+        }
+        return application.value(kAXMenuBarAttribute).flatMap(search)
     }
 
     private func find(_ command: NotesCommand) -> AXUIElement? {
@@ -42,20 +57,17 @@ final class NotesMenu {
     }
 }
 
-struct KeyEquivalent: Sendable {
-    var keyCode: CGKeyCode
-    var flags: CGEventFlags
-
-    init?(menuItem: AXUIElement, layout: KeyboardLayout) {
+extension Shortcut {
+    fileprivate init?(of menuItem: AXUIElement, on layout: KeyboardLayout) {
         guard let character: String = menuItem.value(kAXMenuItemCmdCharAttribute),
               let keyCode = layout.keyCode(for: character.lowercased())
         else { return nil }
         let modifiers = AXMenuItemModifiers(rawValue: menuItem.value(kAXMenuItemCmdModifiersAttribute) ?? 0)
-        self.keyCode = keyCode
-        flags = modifiers.contains(.noCommand) ? [] : .maskCommand
-        if modifiers.contains(.shift) { flags.insert(.maskShift) }
-        if modifiers.contains(.option) { flags.insert(.maskAlternate) }
-        if modifiers.contains(.control) { flags.insert(.maskControl) }
+        var mask = modifiers.contains(.noCommand) ? 0 : cmdKey
+        if modifiers.contains(.shift) { mask |= shiftKey }
+        if modifiers.contains(.option) { mask |= optionKey }
+        if modifiers.contains(.control) { mask |= controlKey }
+        self.init(keyCode: Int(keyCode), modifiers: mask)
     }
 }
 

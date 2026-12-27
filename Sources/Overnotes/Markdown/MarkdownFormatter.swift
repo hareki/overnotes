@@ -10,11 +10,11 @@ import OvernotesCore
 /// before it draws, so the note changes in a single step.
 final class MarkdownFormatter: @unchecked Sendable {
     private let application: AXUIElement
-    private let shortcuts: [NotesCommand: KeyEquivalent]
+    private let shortcuts: [NotesCommand: Shortcut]
     private var tap: KeyTap?
     private var recentTyping = RecentTyping()
 
-    init?(pid: pid_t, shortcuts: [NotesCommand: KeyEquivalent]) {
+    init?(pid: pid_t, shortcuts: [NotesCommand: Shortcut]) {
         application = AXUIElementCreateApplication(pid)
         self.shortcuts = shortcuts
         // Typing waits for these answers, so give up early if Notes hangs.
@@ -133,10 +133,19 @@ final class MarkdownFormatter: @unchecked Sendable {
             case .moveRight: press(CGKeyCode(kVK_RightArrow), arrow)
             case .command(let command):
                 guard let shortcut = shortcuts[command] else { return nil }
-                press(shortcut.keyCode, shortcut.flags)
+                press(CGKeyCode(shortcut.keyCode), shortcut.eventFlags)
             }
         }
         return events
+    }
+}
+
+extension Shortcut {
+    fileprivate var eventFlags: CGEventFlags {
+        let flags: [(Int, CGEventFlags)] = [
+            (cmdKey, .maskCommand), (shiftKey, .maskShift), (optionKey, .maskAlternate), (controlKey, .maskControl),
+        ]
+        return flags.filter { Int(modifiers) & $0.0 != 0 }.reduce(into: []) { $0.insert($1.1) }
     }
 }
 

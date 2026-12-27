@@ -1,17 +1,67 @@
 import AppKit
+import Observation
+import OvernotesCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var formatter: MarkdownFormatter?
-    private var toolbar: SelectionToolbarController?
+    private let preferences = Preferences()
+    private var session: NotesSession?
+    private var quickOpen: QuickOpenController?
+    private var hotKey: ScopedHotKey?
+    private var settings: SettingsWindow?
+    private var lifetime: NotesLifetime?
+    private var following: ObservationTracking.Token?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        guard let notes = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Notes").first
-        else { return NSApp.terminate(nil) }
-        let application = AXUIElementCreateApplication(notes.processIdentifier)
-        let menu = NotesMenu(application: application)
-        formatter = MarkdownFormatter(pid: notes.processIdentifier, shortcuts: menu.shortcuts())
-        toolbar = SelectionToolbarController(application: application, menu: menu)
-        toolbar?.start(pid: notes.processIdentifier)
+        Task { await start() }
+    }
+
+    /// Opening Overnotes again is the way to its settings: it has no Dock icon or
+    /// menu bar item.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        settings?.show()
+        return false
+    }
+
+    private func start() async {
+        // First, so that the other copy lets go of the shortcut and the key tap.
+        let hadSettingsOpen = await OtherCopies.quit()
+
+        let quickOpen = QuickOpenController(
+            didOpen: { [weak self] in self?.follow($0) },
+            openSettings: { [weak self] in self?.settings?.show() })
+        let hotKey = ScopedHotKey(preferences.quickOpenShortcut) { [weak self] in
+            quickOpen.toggle(over: self?.session?.screen, openNote: self?.session?.shownNote)
+        }
+        let settings = SettingsWindow(
+            preferences: preferences, hotKey: hotKey, access: NotesAccess(),
+            notesCommand: { [weak self] in self?.session?.title(ofCommandWith: $0) })
+        let lifetime = NotesLifetime(
+            onAttach: { [weak self, preferences] in
+                self?.session = NotesSession(process: $0, preferences: preferences)
+            },
+            onDetach: { [weak self] in
+                self?.session = nil
+                quickOpen.close()
+            })
+        self.quickOpen = quickOpen
+        self.hotKey = hotKey
+        self.settings = settings
+        self.lifetime = lifetime
+
+        following = withContinuousObservation(options: .didSet) { [weak self, preferences] _ in
+            hotKey.shortcut = preferences.quickOpenShortcut
+            _ = (preferences.formatsMarkdown, preferences.showsSelectionToolbar)
+            self?.session?.update()
+        }
+        lifetime.start()
+        if hadSettingsOpen || !LaunchAgent.startedThisProcess { settings.show() }
+        // Last: it may start a newer copy, which takes over the window only once it is open.
+        try? LaunchAgent.repair()
+    }
+
+    private func follow(_ destination: NoteDestination) {
+        guard case .note(let note) = destination else { return }
+        Task { await session?.focusEditor(of: note.identifier) }
     }
 }
