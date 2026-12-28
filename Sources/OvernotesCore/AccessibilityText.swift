@@ -12,7 +12,7 @@ extension StyledRun {
         return runs
     }
 
-    init(_ text: String, attributes: [NSAttributedString.Key: Any], inHeading: Bool) {
+    package init(_ text: String, attributes: [NSAttributedString.Key: Any], inHeading: Bool) {
         self.init(text)
         let font = (attributes[.accessibilityFont] as? [String: Any])?["AXFontName"] as? String ?? ""
         italic = font.contains("Italic") || font.contains("Oblique")
@@ -65,7 +65,7 @@ extension StyledRun.Highlight {
 extension NotesCommand {
     /// The style of the paragraph that `text` starts in, or nil if it is an unknown one.
     /// - Parameter text: nil for a block quote, the only text Notes fails to describe.
-    static func paragraphStyle(of text: NSAttributedString?) -> NotesCommand? {
+    package static func paragraphStyle(of text: NSAttributedString?) -> NotesCommand? {
         guard let text, text.length > 0 else { return .blockQuote }
         let attributes = text.attributes(at: 0, effectiveRange: nil)
         let styleName = attributes[.accessibilityStyleName] as? String ?? ""
@@ -78,7 +78,7 @@ extension NotesCommand {
         }
     }
 
-    var isHeading: Bool { self == .title || self == .heading || self == .subheading }
+    package var isHeading: Bool { self == .title || self == .heading || self == .subheading }
 
     private static let paragraphStyles: [(name: String, command: NotesCommand)] = [
         ("Title", .title), ("Heading", .heading), ("Subheading", .subheading), ("Body", .body),

@@ -8,5 +8,6 @@ let package = Package(
         .target(name: "OvernotesCore"),
         .executableTarget(name: "Overnotes", dependencies: ["OvernotesCore"]),
         .testTarget(name: "OvernotesCoreTests", dependencies: ["OvernotesCore"]),
+        .executableTarget(name: "LiveTest", dependencies: ["OvernotesCore"], path: "Tests/LiveTest"),
     ]
 )

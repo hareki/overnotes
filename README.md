@@ -78,7 +78,7 @@ Then allow two things in System Settings > Privacy & Security:
 ## How it works
 
 - `Sources/OvernotesCore` holds the logic that needs no Mac UI: recognizing Markdown, reading the styles around it, planning the edit, Notes' rich text format, the note database and search. `swift test` covers it.
-- `Sources/Overnotes` talks to Notes and draws the UI.
+- `Sources/Overnotes` talks to Notes and draws the UI. `scripts/live-test.sh` types Markdown into a note of its own and checks what the installed app makes of it: the styles, Undo, fast typing, and the time it takes with up to 500 characters.
 
 **Formatting without flicker.** A key tap that sees only Notes' key presses holds back the character that completes a marker, and an edit takes its place. Notes can draw at any moment, so the edit must not have a state in between that looks odd:
 
