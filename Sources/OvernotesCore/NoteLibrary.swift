@@ -77,7 +77,7 @@ public struct NoteLibrary: Equatable, Sendable {
     /// More than anyone scrolls through before typing another letter.
     static let resultLimit = 100
 
-    public init(folders: [NoteFolder] = [], notes: [NoteSummary] = []) {
+    public init(folders: [NoteFolder] = [], notes: [NoteSummary]) {
         self.folders = folders
         self.notes = notes.sorted { $0.lastUsed > $1.lastUsed }
     }

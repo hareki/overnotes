@@ -92,7 +92,7 @@ public enum Conversion: Equatable, Sendable {
     ///   - endsAsItBegins: whether the source has the same style at both ends.
     init?(
         _ style: InlineStyle, over source: Range<Int>, in prefix: String, heading: NotesRichText.Paragraph? = nil,
-        content: [StyledRun], caretMatchesContent: Bool = true, endsAsItBegins: Bool = true
+        content: [StyledRun], caretMatchesContent: Bool, endsAsItBegins: Bool = true
     ) {
         let markdown = prefix.substring(utf16: source)
         let text = content.map(\.text).joined()

@@ -25,12 +25,15 @@ public struct KeyPlan: Equatable, Sendable {
     public let caretOffset: Int
     /// The most that the note may have grown by the end of the edit, in UTF-16 units. The
     /// caret can pass its final place before, but not in a note this short.
-    public let maximumGrowth: Int
+    public var maximumGrowth: Int {
+        // Lists, quotes and monostyled text at the end of a note get a line break after them.
+        caretOffset + 1
+    }
 
     /// Drops the marker, and runs the command that it stands for unless the paragraph has
     /// the style already.
     init(dropping marker: String, thenRunning command: NotesCommand? = nil) {
-        self.init(marker: marker)
+        caretOffset = -marker.utf16.count
         keystrokes += Array(repeating: .deleteBackward, count: marker.count + 1)
         if let command { keystrokes.append(.command(command)) }
         // On an empty line Block Quote alone leaves the text title-sized.
@@ -41,16 +44,10 @@ public struct KeyPlan: Equatable, Sendable {
     /// is already checked and drop its placeholder. That happens in front of the marker, so
     /// that nothing is selected when the command arrives.
     init(checkedItemInPlaceOf marker: String) {
-        self.init(marker: marker)
+        caretOffset = -marker.utf16.count
         keystrokes += Array(repeating: .moveLeft, count: marker.count + 1)
         keystrokes += [.command(.paste), .deleteBackward]
         keystrokes += Array(repeating: .deleteForward, count: marker.count + 1)
         checkedItem = StyledRun(" ")
-    }
-
-    private init(marker: String) {
-        caretOffset = -marker.utf16.count
-        // Lists, quotes and monostyled text at the end of a note get a line break after them.
-        maximumGrowth = 1 - marker.utf16.count
     }
 }

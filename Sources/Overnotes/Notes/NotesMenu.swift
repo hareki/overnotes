@@ -24,7 +24,7 @@ final class NotesMenu {
     /// first. Without that, Bold and Italic only ever add their style.
     private func run(_ item: AXUIElement) -> Bool {
         guard let shortcut = Shortcut(of: item, on: .current) else { return item.press() }
-        shortcut.keyPress(from: .withoutHeldKeys)?.postToPid(application.pid)
+        shortcut.keyPress()?.postToPid(application.pid)
         return true
     }
 

@@ -5,6 +5,7 @@ import OvernotesCore
 /// The text area that shows a note.
 struct NoteEditor {
     private static let identifierPrefix = "Note[id="
+    private static let longestPrefix = 2000
 
     let element: AXUIElement
     /// The identifier that Notes' links and database use for the note.
@@ -51,9 +52,9 @@ struct NoteEditor {
     var isComposing: Bool { !(element.range("AXTextInputMarkedRange")?.isEmpty ?? true) }
 
     /// The text between the start of the caret's paragraph and the caret, looking
-    /// back no further than `limit`.
-    func paragraphPrefix(upTo caret: Int, limit: Int = 2000) -> String? {
-        let start = max(0, caret - limit)
+    /// back no further than `longestPrefix`.
+    func paragraphPrefix(upTo caret: Int) -> String? {
+        let start = max(0, caret - Self.longestPrefix)
         guard start < caret else { return "" }
         guard let text: String = element.value(kAXStringForRangeParameterizedAttribute, for: (start..<caret).axValue)
         else { return nil }

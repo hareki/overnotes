@@ -20,7 +20,6 @@ if [[ "$(identity "$installed")" != "$(identity "$(swift build -c release --show
     exit 1
 fi
 
-swift build --product LiveTest
 app="build/LiveTest.app"
 output="$(mktemp)"
 # It is no child of this script, so it would go on typing.
@@ -28,12 +27,9 @@ stop() { pkill -f "$PWD/$app/Contents/MacOS/" || true }
 stop
 trap 'stop; rm -rf "$app" "$output"' EXIT
 trap 'exit 130' INT TERM
-mkdir -p "$app/Contents/MacOS"
-cp Resources/Info.plist "$app/Contents/Info.plist"
-cp "$(swift build --show-bin-path)/LiveTest" "$app/Contents/MacOS/Overnotes"
-# It needs the access to Notes that Overnotes has, which macOS grants by this requirement.
-codesign --force --sign - --identifier dev.hareki.overnotes \
-    --requirements '=designated => identifier "dev.hareki.overnotes"' "$app"
+# It needs the access to Notes that Overnotes has, which macOS grants by the requirement
+# that this signs it with.
+scripts/bundle.sh debug LiveTest
 # Opened as an app, because access would otherwise be up to the terminal.
 open -n -g -W --stdout "$output" --stderr "$output" "$app" --args "$@" || true
 cat "$output"

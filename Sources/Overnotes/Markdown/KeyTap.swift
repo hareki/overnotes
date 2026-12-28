@@ -15,10 +15,11 @@ final class KeyTap: @unchecked Sendable {
     }
 
     struct Step {
-        let keyPresses: [CGEvent]
-        let isDone: () -> Bool
-        /// Always runs, also when `isDone` never comes true or the tap ends. Can add a step.
-        let then: () -> Step?
+        var keyPresses: [CGEvent] = []
+        var isDone: () -> Bool = { true }
+        /// Always runs, also when `isDone` never comes true or the tap ends, and is told
+        /// which it was. Can add a step.
+        var then: (_ isDone: Bool) -> Step? = { _ in nil }
     }
 
     typealias Handler = (CGEvent) -> Verdict
@@ -109,7 +110,7 @@ final class KeyTap: @unchecked Sendable {
             return true
         case .hold(let isReady):
             guard let keyPress = keyPress.copy() else { return true }
-            hold(Hold(keyPresses: [keyPress] + rest, step: Step(keyPresses: [], isDone: isReady, then: { nil })))
+            hold(Hold(keyPresses: [keyPress] + rest, step: Step(isDone: isReady)))
         case .replace(let step):
             step.keyPresses.forEach { $0.tapPostEvent(proxy) }
             hold(Hold(keyPresses: rest, step: step))
@@ -133,8 +134,9 @@ final class KeyTap: @unchecked Sendable {
             guard var hold = held else { return }
             if let step = hold.step {
                 hold.checksLeft -= 1
-                if step.isDone() || hold.checksLeft <= 0 {
-                    hold = Hold(keyPresses: hold.keyPresses, step: step.then())
+                let isDone = step.isDone()
+                if isDone || hold.checksLeft <= 0 {
+                    hold = Hold(keyPresses: hold.keyPresses, step: step.then(isDone))
                     for keyPress in hold.step?.keyPresses ?? [] {
                         keyPress.setIntegerValueField(.eventSourceUserData, value: Self.ownMark)
                         keyPress.postToPid(pid)

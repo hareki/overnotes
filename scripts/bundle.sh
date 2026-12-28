@@ -1,13 +1,14 @@
 #!/bin/zsh
-# Builds build/Overnotes.app with the Command Line Tools (no Xcode needed).
-# Usage: scripts/bundle.sh [debug|release]
+# Builds build/<product>.app with the Command Line Tools (no Xcode needed).
+# Usage: scripts/bundle.sh [debug|release] [product]
 set -euo pipefail
 cd "${0:A:h}/.."
 
 configuration="${1:-release}"
-swift build -c "$configuration" --product Overnotes
-bin="$(swift build -c "$configuration" --show-bin-path)/Overnotes"
-app="build/Overnotes.app"
+product="${2:-Overnotes}"
+swift build -c "$configuration" --product "$product"
+bin="$(swift build -c "$configuration" --show-bin-path)/$product"
+app="build/$product.app"
 
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Resources/Info.plist "$app/Contents/Info.plist"

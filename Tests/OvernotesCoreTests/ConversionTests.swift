@@ -80,9 +80,9 @@ private func convert(
 }
 
 extension Conversion {
-    fileprivate var swap: Swap? { if case .swap(let swap) = self { swap } else { nil } }
-    fileprivate var paste: Paste? { if case .paste(let paste) = self { paste } else { nil } }
-    fileprivate var plan: KeyPlan? { if case .keys(let plan) = self { plan } else { nil } }
+    var swap: Swap? { if case .swap(let swap) = self { swap } else { nil } }
+    var paste: Paste? { if case .paste(let paste) = self { paste } else { nil } }
+    var plan: KeyPlan? { if case .keys(let plan) = self { plan } else { nil } }
 }
 
 @Suite struct Conversions {

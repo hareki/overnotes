@@ -68,18 +68,6 @@ private let boldItalic = ".AppleSystemUIFontEmphasizedItalic"
         }
     }
 
-    private func keys(_ conversion: Conversion?) -> KeyPlan? {
-        if case .keys(let plan) = conversion { plan } else { nil }
-    }
-
-    private func paste(_ conversion: Conversion?) -> Conversion.Paste? {
-        if case .paste(let paste) = conversion { paste } else { nil }
-    }
-
-    private func swaps(_ conversion: Conversion?) -> Bool? {
-        conversion.map { if case .swap = $0 { true } else { false } }
-    }
-
     @Test(arguments: ["# ", "[x] ", "**b**", "`b`"])
     func leavesMonostyledTextAlone(source: String) {
         #expect(plan(source, as: described((String(source.dropLast()), look("Fixed width")))) == nil)
@@ -88,17 +76,17 @@ private let boldItalic = ".AppleSystemUIFontEmphasizedItalic"
     @Test func onlyDropsTheMarkerOfAStyleThatIsAlreadyThere() {
         let dropped: [Keystroke] = [.typed, .deleteBackward, .deleteBackward, .deleteBackward]
         let checklist = described(("[]", look(nil, list: "checklist item, completed")))
-        #expect(keys(plan("[] ", as: checklist))?.keystrokes == dropped)
-        #expect(keys(plan("[] ", as: described(("[]", look()))))?.keystrokes == dropped + [.command(.checklist)])
-        #expect(keys(plan("> ", as: nil))?.keystrokes == dropped.dropLast())
-        #expect(keys(plan("> ", as: described((">", look()))))?.keystrokes.last == .command(.body))
+        #expect(plan("[] ", as: checklist)?.plan?.keystrokes == dropped)
+        #expect(plan("[] ", as: described(("[]", look())))?.plan?.keystrokes == dropped + [.command(.checklist)])
+        #expect(plan("> ", as: nil)?.plan?.keystrokes == dropped.dropLast())
+        #expect(plan("> ", as: described((">", look())))?.plan?.keystrokes.last == .command(.body))
     }
 
     @Test func keepsTheStylesBetweenTheMarkers() {
         let url = URL(string: "https://a.dev")!
         let text = described(
             ("say **a ", look()), ("b", look(font: italic)), ("c", look(with: [.accessibilityLink: url])), ("*", look()))
-        #expect(paste(plan("say **a bc**", as: text))?.content == [
+        #expect(plan("say **a bc**", as: text)?.paste?.content == [
             StyledRun("a ").adding(.bold), StyledRun("b").adding(.italic).adding(.bold),
             StyledRun("c").adding(.link(url)).adding(.bold),
         ])
@@ -106,18 +94,18 @@ private let boldItalic = ".AppleSystemUIFontEmphasizedItalic"
 
     /// Swapped text looks like the character in front of the caret.
     @Test func swapsOnlyWhereTheCaretLooksLikeTheContent() {
-        #expect(swaps(plan("`b`", as: described(("`b", look())))) == true)
-        #expect(swaps(plan("a `b`", as: described(("a `b", look(font: bold))))) == true)
-        #expect(swaps(plan("a `b`", as: described(("a", look(font: bold)), (" `b", look())))) == true)
-        #expect(swaps(plan("a `b`", as: described(("a ", look(font: bold)), ("`b", look())))) == false)
-        #expect(swaps(plan("a `b`", as: described(("a `", look()), ("b", look(font: bold))))) == false)
+        #expect(plan("`b`", as: described(("`b", look())))?.swap != nil)
+        #expect(plan("a `b`", as: described(("a `b", look(font: bold))))?.swap != nil)
+        #expect(plan("a `b`", as: described(("a", look(font: bold)), (" `b", look())))?.swap != nil)
+        #expect(plan("a `b`", as: described(("a ", look(font: bold)), ("`b", look())))?.paste != nil)
+        #expect(plan("a `b`", as: described(("a `", look()), ("b", look(font: bold))))?.paste != nil)
     }
 
     @Test func typesTheLastCharacterOnlyIfTheSourceEndsInAnotherStyle() {
         let both = described(("*a ", look()), ("b", look(font: bold)))
-        #expect(paste(plan("*a b*", as: both))?.typesLastCharacter == true)
+        #expect(plan("*a b*", as: both)?.paste?.typesLastCharacter == true)
         let middle = described(("**a ", look()), ("b", look(font: italic)), ("*", look()))
-        #expect(paste(plan("**a b**", as: middle))?.typesLastCharacter == false)
+        #expect(plan("**a b**", as: middle)?.paste?.typesLastCharacter == false)
     }
 
     @Test func headingsAreBoldAlready() {
@@ -126,8 +114,8 @@ private let boldItalic = ".AppleSystemUIFontEmphasizedItalic"
     }
 
     @Test func pastesKeepAHeading() {
-        #expect(paste(plan("[a](b.dev)", as: described(("[a](b.dev", look("Title", font: bold)))))?.heading == .title)
-        #expect(paste(plan("[a](b.dev)", as: described(("[a](b.dev", look()))))?.heading == nil)
+        #expect(plan("[a](b.dev)", as: described(("[a](b.dev", look("Title", font: bold))))?.paste?.heading == .title)
+        #expect(plan("[a](b.dev)", as: described(("[a](b.dev", look())))?.paste?.heading == nil)
     }
 
     @Test func refusesToLoseAttachments() {
@@ -139,9 +127,9 @@ private let boldItalic = ".AppleSystemUIFontEmphasizedItalic"
         var struck = StyledRun("")
         struck.strikethrough = true
         // A quote in a single style, one with another style in front, and one with several.
-        #expect(swaps(plan("a **b**", as: nil) { _ in struck }) == true)
+        #expect(plan("a **b**", as: nil) { _ in struck }?.swap != nil)
         let pasted = plan("a **b**", as: nil) { $0 == 2..<6 ? struck : nil }
-        #expect(paste(pasted)?.content == [{ var run = struck; run.text = "b"; return run.adding(.bold) }()])
+        #expect(pasted?.paste?.content == [{ var run = struck; run.text = "b"; return run.adding(.bold) }()])
         #expect(plan("a **b**", as: nil) { _ in nil } == nil)
     }
 
