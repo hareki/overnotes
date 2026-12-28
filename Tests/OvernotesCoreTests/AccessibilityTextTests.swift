@@ -57,17 +57,18 @@ private let boldItalic = ".AppleSystemUIFontEmphasizedItalic"
     }
 }
 
-@Suite struct Planning {
-    private func plan(
-        _ source: String, as text: NSAttributedString?,
-        uniformStyle: @escaping (Range<Int>) -> StyledRun? = { _ in StyledRun("") }
-    ) -> Conversion? {
-        let prefix = String(source.dropLast())
-        return MarkdownTrigger.completed(by: source.last!, after: prefix).flatMap {
-            Conversion($0, after: prefix, describedAs: text, uniformStyle: uniformStyle)
-        }
+/// - Parameter source: ends with the typed character.
+func plan(
+    _ source: String, as text: NSAttributedString?,
+    uniformStyle: @escaping (Range<Int>) -> StyledRun? = { _ in StyledRun("") }
+) -> Conversion? {
+    let prefix = String(source.dropLast())
+    return MarkdownTrigger.completed(by: source.last!, after: prefix).flatMap {
+        Conversion($0, after: prefix, describedAs: text, uniformStyle: uniformStyle)
     }
+}
 
+@Suite struct Planning {
     @Test(arguments: ["# ", "[x] ", "**b**", "`b`"])
     func leavesMonostyledTextAlone(source: String) {
         #expect(plan(source, as: described((String(source.dropLast()), look("Fixed width")))) == nil)

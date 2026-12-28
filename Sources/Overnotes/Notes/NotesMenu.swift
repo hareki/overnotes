@@ -16,7 +16,7 @@ final class NotesMenu {
     /// were clicked while dimmed.
     func perform(_ command: NotesCommand) {
         if let item = items[command], run(item) { return }
-        items[command] = find([command])[command]
+        items[command] = item(for: command)
         _ = items[command].map(run)
     }
 

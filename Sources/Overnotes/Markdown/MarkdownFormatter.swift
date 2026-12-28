@@ -102,17 +102,16 @@ final class MarkdownFormatter: @unchecked Sendable {
         /// Where the content is once it has taken the place of the body.
         var content: Range<Int> { start..<start + contentLength }
 
-        var isInPlace: Bool { editor.selection == caret..<caret && editor.length == noteLength }
+        var isInPlace: Bool { editor.caret == caret && editor.length == noteLength }
         var isReplaced: Bool {
-            editor.selection == content.upperBound..<content.upperBound
-                && editor.length == noteLength - text.utf16.count + contentLength
+            editor.caret == content.upperBound && editor.length == noteLength - text.utf16.count + contentLength
         }
 
         /// For when the note or the caret changed in the meantime, or Notes hangs.
         func putBack() -> KeyTap.Step? {
             let growth = (editor.length ?? noteLength) - noteLength
-            if let caret = editor.selection, caret == start..<start || caret == start + growth..<start + growth {
-                _ = editor.moveCaret(to: self.caret + caret.lowerBound - start)
+            if let caret = editor.caret, caret == start || caret == start + growth {
+                _ = editor.moveCaret(to: self.caret + caret - start)
                 return typed.map { KeyTap.Step(keyPresses: [$0]) }
             }
             // The user has put the caret somewhere else, where it should stay.
@@ -162,12 +161,12 @@ final class MarkdownFormatter: @unchecked Sendable {
                 // After a press, Notes runs the command before it answers the next request.
                 isDone: { [self] in shortcut == nil ? editor.selection != nil : showsFormatCommand },
                 then: { isDone in
-                    guard isDone, editor.selection == start..<start, editor.length == markdown.noteLength
+                    guard isDone, editor.caret == start, editor.length == markdown.noteLength
                     else { return markdown.putBack() }
                     if editor.replace(markdown.body, with: swap.content) { return finishSwap() }
                     // Without an answer in time, the outcome has to tell.
                     return KeyTap.Step(
-                        isDone: { editor.selection == end..<end },
+                        isDone: { editor.caret == end },
                         then: { $0 ? finishSwap() : markdown.putBack() })
                 })
         }
@@ -203,7 +202,7 @@ final class MarkdownFormatter: @unchecked Sendable {
             func finishPaste() -> KeyTap.Step? {
                 clipboard.restore()
                 // If pasting did nothing, the deletion took the selected text.
-                if editor.selection == start..<start, editor.length == markdown.noteLength - markdown.body.count {
+                if editor.caret == start, editor.length == markdown.noteLength - markdown.body.count {
                     return markdown.putBack(inPlaceOf: start..<start)
                 }
                 if editor.selection == markdown.body {
@@ -219,15 +218,13 @@ final class MarkdownFormatter: @unchecked Sendable {
                 clipboard.restore()
                 return nil
             }
-            guard let highlighting else {
-                return KeyTap.Step(
-                    keyPresses: [pasting, deletion], isDone: { markdown.isReplaced }, then: { _ in finishPaste() })
+            func closing(_ keyPresses: [CGEvent]) -> KeyTap.Step {
+                KeyTap.Step(keyPresses: keyPresses, isDone: { markdown.isReplaced }, then: { _ in finishPaste() })
             }
-            let highlight = KeyTap.Step(
-                keyPresses: [highlighting, moveRight, deletion], isDone: { markdown.isReplaced },
-                then: { _ in finishPaste() })
+            guard let highlighting else { return closing([pasting, deletion]) }
+            let highlight = closing([highlighting, moveRight, deletion])
             return KeyTap.Step(
-                keyPresses: [pasting], isDone: { editor.selection == end..<end },
+                keyPresses: [pasting], isDone: { editor.caret == end },
                 then: { isDone in
                     guard isDone else { return finishPaste() }
                     if editor.select(markdown.content) { return highlight }
@@ -263,8 +260,8 @@ final class MarkdownFormatter: @unchecked Sendable {
         return KeyTap.Step(
             keyPresses: keyPresses,
             isDone: {
-                let caret = line.caret + plan.caretOffset
-                guard line.editor.selection == caret..<caret, let newLength = line.editor.length else { return false }
+                guard line.editor.caret == line.caret + plan.caretOffset, let newLength = line.editor.length
+                else { return false }
                 return newLength <= length + plan.maximumGrowth
             },
             then: { [self] _ in
@@ -305,10 +302,9 @@ final class MarkdownFormatter: @unchecked Sendable {
     private func currentLine() -> Line? {
         guard let editor = NoteEditor(focusedIn: application) else { return nil }
         AXUIElementSetMessagingTimeout(editor.element, Self.patience)
-        guard let selection = editor.selection, selection.isEmpty, !editor.isComposing,
-              let prefix = editor.paragraphPrefix(upTo: selection.lowerBound)
+        guard let caret = editor.caret, !editor.isComposing, let prefix = editor.paragraphPrefix(upTo: caret)
         else { return nil }
-        return Line(editor: editor, caret: selection.lowerBound, prefix: prefix)
+        return Line(editor: editor, caret: caret, prefix: prefix)
     }
 
     private func conversion(for trigger: MarkdownTrigger, on line: Line) -> Conversion? {

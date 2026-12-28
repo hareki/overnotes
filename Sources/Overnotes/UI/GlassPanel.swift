@@ -15,11 +15,7 @@ final class GlassPanel: NSPanel {
     private static let entrance: TimeInterval = 0.18
 
     /// Whether the panel fades in and out and grows into place.
-    private var isAnimated = false {
-        // AppKit fades out on `orderOut`. Its own ways to appear are barely visible or
-        // far too much for a small panel.
-        didSet { animationBehavior = isAnimated ? .utilityWindow : .none }
-    }
+    private var isAnimated: Bool { animationBehavior != .none }
 
     private let takesKeyFocus: Bool
 
@@ -41,7 +37,9 @@ final class GlassPanel: NSPanel {
 
     /// Shows the panel, or shows it again after `fade(to: 0)`.
     func appear(animated: Bool) {
-        isAnimated = animated
+        // AppKit fades out on `orderOut`. Its own ways to appear are barely visible or
+        // far too much for a small panel.
+        animationBehavior = animated ? .utilityWindow : .none
         fade(to: animated ? 0 : 1, over: 0)
         if takesKeyFocus { makeKeyAndOrderFront(nil) } else { orderFrontRegardless() }
         guard animated else { return }

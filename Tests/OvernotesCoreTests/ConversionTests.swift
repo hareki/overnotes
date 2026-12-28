@@ -168,11 +168,9 @@ extension Conversion {
 }
 
 @Suite struct LineMarkers {
-    private func plan(_ source: String) -> KeyPlan? {
-        let prefix = String(source.dropLast())
-        let text = NSAttributedString(string: prefix, attributes: [.accessibilityStyleName: "Body"])
-        return MarkdownTrigger.completed(by: source.last!, after: prefix)
-            .flatMap { Conversion($0, after: prefix, describedAs: text) { _ in nil } }?.plan
+    private func keyPlan(_ source: String) -> KeyPlan? {
+        let text = NSAttributedString(string: String(source.dropLast()), attributes: [.accessibilityStyleName: "Body"])
+        return plan(source, as: text)?.plan
     }
 
     @Test(arguments: [
@@ -180,7 +178,7 @@ extension Conversion {
         ("[] ", [.checklist]), ("> ", [.blockQuote, .body]), ("[x] ", [.paste]),
     ])
     func goAwayAndRunTheirCommands(source: String, expected: [NotesCommand]) throws {
-        let plan = try #require(plan(source))
+        let plan = try #require(keyPlan(source))
         let replay = Replay(plan, typing: source)
         #expect(replay.line == "")
         #expect(plan.keystrokes.compactMap { if case .command(let command) = $0 { command } else { nil } } == expected)
@@ -191,7 +189,7 @@ extension Conversion {
     }
 
     @Test func checkedItemIsPastedChecked() {
-        #expect(plan("[x] ")?.checkedItem != nil)
+        #expect(keyPlan("[x] ")?.checkedItem != nil)
     }
 }
 

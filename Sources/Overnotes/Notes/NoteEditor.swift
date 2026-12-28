@@ -45,6 +45,9 @@ struct NoteEditor {
 
     var selection: Range<Int>? { element.range(kAXSelectedTextRangeAttribute) }
 
+    /// Where the caret is, or nil while text is selected.
+    var caret: Int? { selection.flatMap { $0.isEmpty ? $0.lowerBound : nil } }
+
     /// How long the note is, in UTF-16 units.
     var length: Int? { element.value(kAXNumberOfCharactersAttribute) }
 
