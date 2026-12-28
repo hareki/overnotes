@@ -104,14 +104,21 @@ public struct NoteLibrary: Equatable, Sendable {
     private func matches(for query: String) -> [SearchResult] {
         let query = query.withFoldableD
         var titles: [(result: SearchResult, score: Int)] = []
-        var snippets: [SearchResult] = []
+        var others: [NoteSummary] = []
         for destination in folders.map(NoteDestination.folder) + notes.map(NoteDestination.note) {
             if let match = FuzzyMatch(query, in: destination.title.withFoldableD) {
                 titles.append((SearchResult(destination, matched: match.matched), match.score))
-            } else if case .note(let note) = destination,
-                      let found = note.snippet.withFoldableD
-                          .range(of: query, options: FuzzyMatch.options) {
-                snippets.append(SearchResult(destination, excerpt: String(note.snippet[found.lowerBound...])))
+            } else if case .note(let note) = destination {
+                others.append(note)
+            }
+        }
+        // Snippets take the longest to search, and come after every title in a list that
+        // only goes so far.
+        var snippets: [SearchResult] = []
+        for note in others {
+            guard titles.count + snippets.count < Self.resultLimit else { break }
+            if let found = note.snippet.withFoldableD.range(of: query, options: FuzzyMatch.options) {
+                snippets.append(SearchResult(.note(note), excerpt: String(note.snippet[found.lowerBound...])))
             }
         }
         return titles.sorted { $0.score > $1.score }.map(\.result) + snippets
