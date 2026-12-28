@@ -58,15 +58,16 @@ extension MarkdownTrigger {
     private static func delimited(
         _ prefix: String, by delimiter: String, as style: InlineStyle
     ) -> MarkdownTrigger? {
-        let text = Array(prefix.utf16)
-        let mark = delimiter.utf16.first!
-        let width = delimiter.utf16.count
+        // Character by character, because emoji such as *️⃣ begin with a plain mark.
+        let text = Array(prefix)
+        let mark = delimiter.first!
+        let width = delimiter.count
 
         let contentEnd = text.count - (width - 1)
         guard contentEnd > 0,
               text[contentEnd...].allSatisfy({ $0 == mark }),
               text[contentEnd - 1] != mark,
-              !isSpace(text[contentEnd - 1])
+              !text[contentEnd - 1].isWhitespace
         else { return nil }
 
         // The nearest run of marks to the left must be exactly the delimiter:
@@ -74,13 +75,12 @@ extension MarkdownTrigger {
         // half of a bold closer and must not make `a` italic.
         guard let runEnd = text[..<contentEnd].lastIndex(of: mark).map({ $0 + 1 }) else { return nil }
         let runStart = text[..<runEnd].lastIndex { $0 != mark }.map { $0 + 1 } ?? 0
-        guard runEnd - runStart == width, !isSpace(text[runEnd]) else { return nil }
-        // Emoji such as *️⃣ begin with a plain mark.
-        guard text[runEnd] != 0xFE0F, text[runEnd] != 0x20E3 else { return nil }
+        guard runEnd - runStart == width, !text[runEnd].isWhitespace else { return nil }
         // After an operand these are operators: `a*b*c`, `(a+b)*c*d`.
         guard runStart == 0 || !endsOperand(text[runStart - 1]) else { return nil }
 
-        return .inline(style, source: runStart..<text.count, content: runEnd..<contentEnd)
+        func offset(_ index: Int) -> Int { text[..<index].reduce(0) { $0 + $1.utf16.count } }
+        return .inline(style, source: offset(runStart)..<prefix.utf16.count, content: offset(runEnd)..<offset(contentEnd))
     }
 
     private static func link(_ prefix: String) -> MarkdownTrigger? {
@@ -104,12 +104,7 @@ extension MarkdownTrigger {
         return URL(string: "https://" + text)
     }
 
-    private static func isSpace(_ unit: UInt16) -> Bool {
-        Unicode.Scalar(unit).map(CharacterSet.whitespacesAndNewlines.contains) ?? false
-    }
-
-    private static func endsOperand(_ unit: UInt16) -> Bool {
-        let operandEnds = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: ")]}"))
-        return Unicode.Scalar(unit).map(operandEnds.contains) ?? false
+    private static func endsOperand(_ character: Character) -> Bool {
+        character.isLetter || character.isNumber || ")]}".contains(character)
     }
 }

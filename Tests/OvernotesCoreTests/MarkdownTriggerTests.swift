@@ -50,6 +50,8 @@ private func content(of trigger: MarkdownTrigger?, in text: String) -> String? {
         ("đây là **chữ đậm**", .bold, "chữ đậm"),
         ("👩‍👩‍👧 *hi*", .italic, "hi"),
         ("**a** and *b*", .bold, "a"),
+        ("*a *️⃣ b*", .italic, "a *️⃣ b"),
+        ("❤️*a*", .italic, "a"),
     ])
     func delimiters(text: String, style: InlineStyle, kept: String) {
         let trigger = firstTrigger(typing: text)
@@ -66,7 +68,7 @@ private func content(of trigger: MarkdownTrigger?, in text: String) -> String? {
     }
 
     @Test(arguments: [
-        "*️⃣ note*",
+        "*️⃣ note*", "𝐚*b*",
         "2 * 3 * 4", "**", "****", "** a**", "**a **", "* a*", "a*b*", "==mark==", "~~~~", "x**y**",
         "(1+r)*(1+r)*P", "A[i]*B[j]*2", "``", "```", "```swift`", "` a`", "`a `",
     ])
