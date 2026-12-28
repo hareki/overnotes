@@ -90,8 +90,10 @@ struct NoteEditor {
         return styles.allSatisfy { $0 == styles[0] } ? styles[0] : nil
     }
 
-    func moveCaret(to position: Int) -> Bool {
-        element.set(kAXSelectedTextRangeAttribute, to: (position..<position).axValue)
+    func moveCaret(to position: Int) -> Bool { select(position..<position) }
+
+    func select(_ range: Range<Int>) -> Bool {
+        element.set(kAXSelectedTextRangeAttribute, to: range.axValue)
     }
 
     /// Replaces text in a single edit, without selecting it. If the caret is in front of

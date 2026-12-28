@@ -72,6 +72,10 @@ private let boldItalic = ".AppleSystemUIFontEmphasizedItalic"
         if case .keys(let plan) = conversion { plan } else { nil }
     }
 
+    private func paste(_ conversion: Conversion?) -> Conversion.Paste? {
+        if case .paste(let paste) = conversion { paste } else { nil }
+    }
+
     private func swaps(_ conversion: Conversion?) -> Bool? {
         conversion.map { if case .swap = $0 { true } else { false } }
     }
@@ -94,7 +98,7 @@ private let boldItalic = ".AppleSystemUIFontEmphasizedItalic"
         let url = URL(string: "https://a.dev")!
         let text = described(
             ("say **a ", look()), ("b", look(font: italic)), ("c", look(with: [.accessibilityLink: url])), ("*", look()))
-        #expect(keys(plan("say **a bc**", as: text))?.paste?.runs == [
+        #expect(paste(plan("say **a bc**", as: text))?.content == [
             StyledRun("a ").adding(.bold), StyledRun("b").adding(.italic).adding(.bold),
             StyledRun("c").adding(.link(url)).adding(.bold),
         ])
@@ -111,14 +115,19 @@ private let boldItalic = ".AppleSystemUIFontEmphasizedItalic"
 
     @Test func typesTheLastCharacterOnlyIfTheSourceEndsInAnotherStyle() {
         let both = described(("*a ", look()), ("b", look(font: bold)))
-        #expect(keys(plan("*a b*", as: both))?.keystrokes.first == .typed)
+        #expect(paste(plan("*a b*", as: both))?.typesLastCharacter == true)
         let middle = described(("**a ", look()), ("b", look(font: italic)), ("*", look()))
-        #expect(keys(plan("**a b**", as: middle))?.keystrokes.first == .moveLeft)
+        #expect(paste(plan("**a b**", as: middle))?.typesLastCharacter == false)
     }
 
     @Test func headingsAreBoldAlready() {
         let conversion = plan("**b**", as: described(("**b*", look("Title", font: bold))))
         #expect(conversion == .swap(.init(source: 0..<4, content: "b", command: nil)))
+    }
+
+    @Test func pastesKeepAHeading() {
+        #expect(paste(plan("[a](b.dev)", as: described(("[a](b.dev", look("Title", font: bold)))))?.heading == .title)
+        #expect(paste(plan("[a](b.dev)", as: described(("[a](b.dev", look()))))?.heading == nil)
     }
 
     @Test func refusesToLoseAttachments() {
@@ -132,7 +141,7 @@ private let boldItalic = ".AppleSystemUIFontEmphasizedItalic"
         // A quote in a single style, one with another style in front, and one with several.
         #expect(swaps(plan("a **b**", as: nil) { _ in struck }) == true)
         let pasted = plan("a **b**", as: nil) { $0 == 2..<6 ? struck : nil }
-        #expect(keys(pasted)?.paste?.runs == [{ var run = struck; run.text = "b"; return run.adding(.bold) }()])
+        #expect(paste(pasted)?.content == [{ var run = struck; run.text = "b"; return run.adding(.bold) }()])
         #expect(plan("a **b**", as: nil) { _ in nil } == nil)
     }
 

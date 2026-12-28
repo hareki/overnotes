@@ -7,7 +7,9 @@ import Foundation
 public enum Conversion: Equatable, Sendable {
     /// Nothing in between: the text changes in a single edit.
     case swap(Swap)
-    /// For what a swap cannot do.
+    /// For links and text in several styles. The Markdown shows as selected for a moment.
+    case paste(Paste)
+    /// For markers at the start of a line.
     case keys(KeyPlan)
 
     /// Puts text in the place of the Markdown, in the style that the caret has there.
@@ -18,6 +20,21 @@ public enum Conversion: Equatable, Sendable {
         public let content: String
         /// Switches the style on at the caret, unless it is there already.
         public let command: NotesCommand?
+    }
+
+    /// Pastes styled text over the Markdown.
+    public struct Paste: Equatable, Sendable {
+        /// As in `Swap`.
+        public let source: Range<Int>
+        public let content: [StyledRun]
+        /// The heading that this is in, if any.
+        public let heading: NotesRichText.Paragraph?
+        /// Whether to highlight the content afterwards. Only Notes knows which color was
+        /// picked last, so that takes its command.
+        public let highlights: Bool
+        /// Whether to type the last character of the Markdown after all. Text typed next takes
+        /// on the style of what is deleted last, which has to be the surrounding one.
+        public let typesLastCharacter: Bool
     }
 
     /// Fails where Markdown is left alone, and where the edit would lose something.
@@ -54,13 +71,13 @@ public enum Conversion: Equatable, Sendable {
                     caretMatchesContent: uniformStyle(surroundings) != nil)
                 return
             }
-            let inHeading = style?.isHeading == true
+            let heading = style.flatMap(NotesRichText.Paragraph.init(heading:)), inHeading = heading != nil
             func runs(in range: Range<Int>) -> [StyledRun] {
                 StyledRun.runs(in: text.attributedSubstring(from: NSRange(range)), inHeading: inHeading)
             }
             let markdown = runs(in: source)
             self.init(
-                inline, over: source, in: prefix, inHeading: inHeading, content: runs(in: range),
+                inline, over: source, in: prefix, heading: heading, content: runs(in: range),
                 caretMatchesContent: runs(in: surroundings).haveOneStyle,
                 endsAsItBegins: [markdown.first, markdown.last].compactMap(\.self).haveOneStyle)
         }
@@ -68,44 +85,54 @@ public enum Conversion: Equatable, Sendable {
 
     /// - Parameters:
     ///   - source: the Markdown in `prefix`, in UTF-16 units.
-    ///   - inHeading: whether the paragraph is a heading, which is bold by itself.
+    ///   - heading: what kind of heading the paragraph is, if any. Those are bold by themselves.
     ///   - content: the text between the markers, with the styles it already has.
     ///   - caretMatchesContent: whether text typed in front of the source would look
     ///     just like `content`.
     ///   - endsAsItBegins: whether the source has the same style at both ends.
     init?(
-        _ style: InlineStyle, over source: Range<Int>, in prefix: String, inHeading: Bool = false,
+        _ style: InlineStyle, over source: Range<Int>, in prefix: String, heading: NotesRichText.Paragraph? = nil,
         content: [StyledRun], caretMatchesContent: Bool = true, endsAsItBegins: Bool = true
     ) {
         let markdown = prefix.substring(utf16: source)
         let text = content.map(\.text).joined()
-        // Attachments, mentions and tags would be lost.
+        // Forward Delete has to take in the last character, and attachments, mentions and
+        // tags would be lost.
         guard let last = markdown.last, last.takesOneKeyPress, !markdown.contains("\u{FFFC}") else { return nil }
 
+        let inHeading = heading != nil
         let isNew = content.contains { $0.lacks(style, inHeading: inHeading) }
         if caretMatchesContent, !isNew || style.command != nil {
             self = .swap(Swap(source: source, content: text, command: isNew ? style.command : nil))
             return
         }
 
-        guard markdown.allSatisfy(\.takesOneKeyPress) else { return nil }
-        // Only Notes knows which color was picked last, so a new highlight takes its command.
-        self = .keys(style == .highlight && isNew
-            ? KeyPlan(highlighting: content, inPlaceOf: markdown, typesLastCharacter: !endsAsItBegins)
-            : KeyPlan(
-                pasting: content.map { $0.adding(style, inHeading: inHeading) }, inPlaceOf: markdown,
-                typesLastCharacter: !endsAsItBegins))
+        self = .paste(Paste(
+            source: source, content: content.map { $0.adding(style, inHeading: inHeading) }, heading: heading,
+            highlights: style == .highlight && isNew, typesLastCharacter: !endsAsItBegins))
+    }
+}
+
+extension NotesRichText.Paragraph {
+    fileprivate init?(heading style: NotesCommand) {
+        switch style {
+        case .title: self = .title
+        case .heading: self = .heading
+        case .subheading: self = .subheading
+        default: return nil
+        }
     }
 }
 
 extension InlineStyle {
-    /// The command that switches the style on at the caret, if it has a shortcut in Notes.
+    /// The command that switches the style on at the caret. Add Link opens a dialog instead.
     fileprivate var command: NotesCommand? {
         switch self {
         case .bold: .bold
         case .italic: .italic
+        case .strikethrough: .strikethrough
         case .highlight: .highlight
-        case .strikethrough, .link: nil
+        case .link: nil
         }
     }
 }
@@ -146,8 +173,8 @@ extension [StyledRun] {
 }
 
 extension Character {
-    /// Whether one press of an arrow key or Forward Delete surely takes in all of it, and
-    /// no more. In scripts such as Thai, Hindi and Burmese, Notes counts differently.
+    /// Whether one press of Forward Delete surely takes in all of it, and no more.
+    /// In scripts such as Thai, Hindi and Burmese, Notes counts differently.
     fileprivate var takesOneKeyPress: Bool {
         let categories = unicodeScalars.map(\.properties.generalCategory)
         // A mark on its own belongs to the letter before it.
@@ -157,7 +184,7 @@ extension Character {
 }
 
 extension String {
-    func substring(utf16 range: Range<Int>) -> String {
+    public func substring(utf16 range: Range<Int>) -> String {
         let start = utf16.index(startIndex, offsetBy: range.lowerBound)
         return String(self[start..<utf16.index(start, offsetBy: range.count)])
     }

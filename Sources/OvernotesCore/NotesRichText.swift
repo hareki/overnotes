@@ -23,29 +23,36 @@ public struct StyledRun: Equatable, Sendable {
 public enum NotesRichText {
     public static let pasteboardType = "com.apple.notes.richtext"
 
-    /// - Parameter isCheckedItem: Whether the text comes as a checklist item that is
-    ///   checked off, or else joins the paragraph it is pasted into.
-    public static func archive(_ runs: [StyledRun], isCheckedItem: Bool) -> Data {
+    /// The paragraph that text comes as.
+    public enum Paragraph: Sendable {
+        case title, heading, subheading
+        /// A checklist item that is checked off.
+        case checkedItem
+    }
+
+    /// - Parameter paragraph: nil for text that joins the paragraph it is pasted into. At the
+    ///   start of a heading, that would turn it into body text.
+    public static func archive(_ runs: [StyledRun], as paragraph: Paragraph?) -> Data {
         let archiver = NSKeyedArchiver(requiringSecureCoding: true)
         archiver.setClassName("ICNotePasteboardData", for: PasteboardData.self)
-        archiver.encode(PasteboardData(encode(runs, isCheckedItem: isCheckedItem)), forKey: NSKeyedArchiveRootObjectKey)
+        archiver.encode(PasteboardData(encode(runs, as: paragraph)), forKey: NSKeyedArchiveRootObjectKey)
         archiver.finishEncoding()
         return archiver.encodedData
     }
 
-    static func encode(_ runs: [StyledRun], isCheckedItem: Bool = false) -> Data {
+    static func encode(_ runs: [StyledRun], as paragraph: Paragraph? = nil) -> Data {
         var string = ProtobufWriter()
         string.write(Data(runs.map(\.text).joined().utf8), field: 2)
         for run in runs {
-            string.write(encode(run, isCheckedItem: isCheckedItem), field: 5)
+            string.write(encode(run, as: paragraph), field: 5)
         }
         return string.data
     }
 
-    private static func encode(_ run: StyledRun, isCheckedItem: Bool) -> Data {
+    private static func encode(_ run: StyledRun, as paragraph: Paragraph?) -> Data {
         var writer = ProtobufWriter()
         writer.write(UInt64(run.text.utf16.count), field: 1)
-        if isCheckedItem { writer.write(checkedItem(), field: 2) }
+        if let paragraph { writer.write(encode(paragraph), field: 2) }
         let emphasis: UInt64 = (run.bold ? 1 : 0) | (run.italic ? 2 : 0)
         if emphasis != 0 { writer.write(emphasis, field: 5) }
         if run.underline { writer.write(1, field: 6) }
@@ -55,13 +62,20 @@ public enum NotesRichText {
         return writer.data
     }
 
-    private static func checkedItem() -> Data {
+    private static func encode(_ paragraph: Paragraph) -> Data {
+        let style: NoteBody.Paragraph.Style = switch paragraph {
+        case .title: .title
+        case .heading: .heading
+        case .subheading: .subheading
+        case .checkedItem: .checklist
+        }
+        var writer = ProtobufWriter()
+        writer.write(style.rawValue, field: 1)
+        guard paragraph == .checkedItem else { return writer.data }
+
         var todo = ProtobufWriter()
         todo.write(uuid(), field: 1)
         todo.write(1, field: 2)
-
-        var writer = ProtobufWriter()
-        writer.write(NoteBody.Paragraph.Style.checklist.rawValue, field: 1)
         writer.write(1, field: 3)
         writer.write(todo.data, field: 5)
         writer.write(uuid(), field: 9)

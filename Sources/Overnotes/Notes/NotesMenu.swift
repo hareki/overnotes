@@ -53,6 +53,9 @@ final class NotesMenu {
         return menuBar.flatMap(search)
     }
 
+    /// An element of its own, so that a timeout set on it stays out of `perform`.
+    func item(for command: NotesCommand) -> AXUIElement? { find([command])[command] }
+
     /// The title in the menu bar, above the commands that style text.
     var formatMenu: AXUIElement? { menuBar.flatMap { Self.entries(of: $0)["Format"] } }
 

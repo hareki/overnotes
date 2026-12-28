@@ -61,7 +61,9 @@ final class NotesSession {
     private func startFormatter() {
         guard formatter == nil else { return }
         if shortcuts.isEmpty { shortcuts = menu.shortcuts() }
-        guard !shortcuts.isEmpty, let formatMenu = menu.formatMenu else {
+        guard !shortcuts.isEmpty, let formatMenu = menu.formatMenu,
+              let strikethrough = menu.item(for: .strikethrough)
+        else {
             // Notes is still busy launching, or may not be controlled yet.
             retry?.cancel()
             retry = Task { [weak self] in
@@ -71,7 +73,7 @@ final class NotesSession {
             return
         }
         formatter = MarkdownFormatter(
-            pid: process.processIdentifier, formatMenu: formatMenu, shortcuts: shortcuts)
+            pid: process.processIdentifier, formatMenu: formatMenu, strikethrough: strikethrough, shortcuts: shortcuts)
     }
 
     // MARK: For Quick Open and Settings

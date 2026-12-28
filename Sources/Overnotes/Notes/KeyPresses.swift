@@ -16,6 +16,10 @@ extension CGEvent {
         return event
     }
 
+    static func arrow(_ keyCode: Int, from source: CGEventSource?) -> CGEvent? {
+        keyPress(CGKeyCode(keyCode), [.maskNumericPad, .maskSecondaryFn], from: source)
+    }
+
     static func forwardDelete(from source: CGEventSource?) -> CGEvent? {
         keyPress(CGKeyCode(kVK_ForwardDelete), .maskSecondaryFn, from: source)
     }

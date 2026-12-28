@@ -2,117 +2,95 @@ import Foundation
 import Testing
 @testable import OvernotesCore
 
-/// A model of the note that knows text and highlights, for replaying a plan.
+/// A model of the note that knows only text, for replaying a plan.
 private struct Replay {
-    private struct Cell {
-        var character: Character
-        var isHighlighted = false
-    }
-
     /// Text on both sides, which the edit must leave alone.
     private static let before = "« ", after = " »"
 
-    private var cells: [Cell]
+    private var cells: [Character]
     private var caret: Int
-    private var selected = 0
-    /// The text when a command arrived, which Notes shows, with any selection in brackets.
-    private(set) var shown: [String] = []
     /// The changes still to come when the caret and the length say that the edit is done,
     /// or nil if they never do.
     private(set) var leftWhenDone: [Keystroke]?
 
     /// - Parameter source: ends with the typed character.
     init(_ plan: KeyPlan, typing source: String) {
-        cells = (Self.before + source.dropLast() + Self.after).map { Cell(character: $0) }
+        cells = Array(Self.before + source.dropLast() + Self.after)
         caret = cells.count - Self.after.count
         let end = Self.length(of: cells[..<caret]) + plan.caretOffset
         let maximum = Self.length(of: cells[...]) + plan.maximumGrowth
         var isDone: Bool {
-            selected == 0 && Self.length(of: cells[..<caret]) == end && Self.length(of: cells[...]) <= maximum
+            Self.length(of: cells[..<caret]) == end && Self.length(of: cells[...]) <= maximum
         }
         for keystroke in plan.keystrokes {
             if keystroke.changesText { leftWhenDone?.append(keystroke) }
-            press(keystroke, typed: source.last!, paste: plan.paste)
+            press(keystroke, typed: source.last!, item: plan.checkedItem)
             if isDone, leftWhenDone == nil { leftWhenDone = [] }
         }
     }
 
     /// What became of the source, or nil if the text around it changed.
-    var line: String? { Self.line(in: String(cells.map(\.character))) }
-
-    private static func line(in text: String) -> String? {
+    var line: String? {
+        let text = String(cells)
         guard text.hasPrefix(Self.before), text.hasSuffix(Self.after) else { return nil }
         return String(text.dropFirst(Self.before.count).dropLast(Self.after.count))
     }
-    var highlighted: String { String(cells.filter(\.isHighlighted).map(\.character)) }
 
-    private static func length(of cells: ArraySlice<Cell>) -> Int { String(cells.map(\.character)).utf16.count }
+    private static func length(of cells: ArraySlice<Character>) -> Int { String(cells).utf16.count }
 
-    private mutating func press(_ keystroke: Keystroke, typed: Character, paste: KeyPlan.Paste?) {
+    private mutating func press(_ keystroke: Keystroke, typed: Character, item: StyledRun?) {
         switch keystroke {
         case .typed: insert(String(typed))
-        case .deleteBackward: move(by: -1); cells.remove(at: caret)
-        case .deleteForward: cells.remove(at: caret)
-        case .moveLeft: move(by: -1)
-        // With a selection, the caret goes to its end.
-        case .moveRight: move(by: selected > 0 ? selected : 1)
-        case .selectBackward:
+        case .deleteBackward:
             caret -= 1
-            selected += 1
-        case .command(let command):
-            let text = cells.map { String($0.character) }
-            let selection = selected == 0 ? [] : ["["] + text[caret..<caret + selected] + ["]"]
-            shown.append(Self.line(in: (text[..<caret] + selection + text[(caret + selected)...]).joined()) ?? "?")
-            if command == .paste { insert(paste!.runs.map(\.text).joined()) }
-            if command == .highlight { for index in caret..<caret + selected { cells[index].isHighlighted.toggle() } }
+            cells.remove(at: caret)
+        case .deleteForward: cells.remove(at: caret)
+        case .moveLeft: caret -= 1
+        case .command(let command): if command == .paste { insert(item!.text) }
         }
     }
 
-    private mutating func move(by distance: Int) {
-        caret += distance
-        selected = 0
-    }
-
     private mutating func insert(_ text: String) {
-        cells.replaceSubrange(caret..<caret + selected, with: text.map { Cell(character: $0) })
+        cells.insert(contentsOf: text, at: caret)
         caret += text.count
-        selected = 0
     }
 }
 
 extension Keystroke {
     fileprivate var changesText: Bool {
         switch self {
-        case .typed, .deleteBackward, .deleteForward, .command(.paste), .command(.highlight): true
-        case .moveLeft, .moveRight, .selectBackward, .command: false
+        case .typed, .deleteBackward, .deleteForward, .command(.paste): true
+        case .moveLeft, .command: false
         }
     }
 }
 
 /// - Parameter content: The runs between the markers, or nil if they are plain text.
 private func convert(
-    _ source: String, inHeading: Bool = false, content: [StyledRun]? = nil,
+    _ source: String, heading: NotesRichText.Paragraph? = nil, content: [StyledRun]? = nil,
     caretMatchesContent: Bool = true, endsAsItBegins: Bool = true
 ) -> Conversion? {
     let prefix = String(source.dropLast())
     guard case .inline(let style, let range, let contentRange) = MarkdownTrigger.completed(by: source.last!, after: prefix)
     else { return nil }
     return Conversion(
-        style, over: range, in: prefix, inHeading: inHeading,
+        style, over: range, in: prefix, heading: heading,
         content: content ?? [StyledRun(prefix.substring(utf16: contentRange))],
         caretMatchesContent: caretMatchesContent, endsAsItBegins: endsAsItBegins)
 }
 
 extension Conversion {
     fileprivate var swap: Swap? { if case .swap(let swap) = self { swap } else { nil } }
+    fileprivate var paste: Paste? { if case .paste(let paste) = self { paste } else { nil } }
     fileprivate var plan: KeyPlan? { if case .keys(let plan) = self { plan } else { nil } }
 }
 
 @Suite struct Conversions {
     @Test(arguments: [
         ("say **bold**", "bold", NotesCommand.bold), ("👩‍👩‍👧 *đậm*", "đậm", .italic), ("a `mark`", "mark", .highlight),
+        ("a ~~b c~~", "b c", .strikethrough), ("~~👍🏽 gone~~", "👍🏽 gone", .strikethrough),
         // Notes counts these in its own way, which only matters for key presses.
-        ("**ทำ**", "ทำ", .bold),
+        ("**ทำ**", "ทำ", .bold), ("~~हिन्दी~~", "हिन्दी", .strikethrough),
     ])
     func swapsTextInASingleStyle(source: String, content: String, command: NotesCommand) throws {
         let swap = try #require(convert(source)?.swap)
@@ -129,69 +107,63 @@ extension Conversion {
         struck.strikethrough = true
         #expect(convert("a `b`", content: [marked])?.swap?.command == .some(nil))
         #expect(convert("a ~~b~~", content: [struck])?.swap?.command == .some(nil))
-        #expect(convert("**b**", inHeading: true)?.swap?.command == .some(nil))
-        #expect(convert("*b*", inHeading: true)?.swap?.command == .italic)
+        #expect(convert("**b**", heading: .heading)?.swap?.command == .some(nil))
+        #expect(convert("*b*", heading: .heading)?.swap?.command == .italic)
     }
 
-    @Test(arguments: [("a ~~b c~~", "a b c"), ("see [docs](a.dev)", "see docs"), ("~~👍🏽 gone~~", "👍🏽 gone")])
-    func pastesWhatHasNoShortcut(source: String, expected: String) throws {
-        let replay = Replay(try #require(convert(source)?.plan), typing: source)
-        #expect(replay.line == expected)
-        // The closing marker's last character never shows, and neither does a selection.
-        #expect(replay.shown == [String(source.dropLast())])
-        #expect(replay.leftWhenDone == [])
+    @Test(arguments: [
+        ("see [docs](a.dev)", "docs", 4..<16), ("[👍🏽 gone](a.dev)", "👍🏽 gone", 0..<17), ("[မြန်မာ](a.dev)", "မြန်မာ", 0..<14),
+    ])
+    func pastesLinks(source: String, name: String, range: Range<Int>) throws {
+        let paste = try #require(convert(source)?.paste)
+        // Without the last character, which is still to be typed.
+        #expect(paste.source == range)
+        #expect(paste.content.map(\.text) == [name])
+        #expect(paste.content.first?.link == URL(string: "https://a.dev"))
+        #expect(!paste.highlights && !paste.typesLastCharacter)
     }
 
-    @Test func pastesTextInSeveralStyles() throws {
+    @Test func pastesTextInSeveralStyles() {
         let content = [StyledRun("a "), StyledRun("b").adding(.italic)]
-        let plan = try #require(convert("**a b**", content: content, caretMatchesContent: false)?.plan)
-        #expect(plan.paste?.runs == content.map { $0.adding(.bold) })
-        #expect(Replay(plan, typing: "**a b**").shown == ["**a b*"])
+        for (source, style) in [("**a b**", InlineStyle.bold), ("~~a b~~", .strikethrough)] {
+            let paste = convert(source, content: content, caretMatchesContent: false)?.paste
+            #expect(paste?.content == content.map { $0.adding(style) })
+            #expect(paste?.highlights == false)
+        }
     }
 
     @Test func pastedItalicsKeepAHeadingBold() {
-        let run = convert("*b*", inHeading: true, caretMatchesContent: false)?.plan?.paste?.runs.first
+        let run = convert("*b*", heading: .heading, caretMatchesContent: false)?.paste?.content.first
         #expect(run?.italic == true)
         #expect(run?.bold == true)
     }
 
-    @Test func highlightKeepsOtherStyles() throws {
+    @Test func highlightKeepsOtherStyles() {
         let content = [StyledRun("b "), StyledRun("c").adding(.bold)]
-        let plan = try #require(convert("a `b c`", content: content, caretMatchesContent: false)?.plan)
-        let replay = Replay(plan, typing: "a `b c`")
-        #expect(plan.paste?.runs == content)
-        #expect(replay.line == "a b c")
-        #expect(replay.highlighted == "b c")
-        #expect(replay.leftWhenDone == [])
+        let paste = convert("a `b c`", content: content, caretMatchesContent: false)?.paste
+        #expect(paste?.content == content)
+        #expect(paste?.highlights == true)
     }
 
     @Test func highlightsTextThatIsOnlyPartlyHighlighted() {
         var marked = StyledRun("a")
         marked.highlight = .blue
-        let plan = convert("`ab`", content: [marked, StyledRun("b")], caretMatchesContent: false)?.plan
-        #expect(plan?.keystrokes.contains(.command(.highlight)) == true)
+        #expect(convert("`ab`", content: [marked, StyledRun("b")], caretMatchesContent: false)?.paste?.highlights == true)
+        #expect(convert("`a`", content: [marked], caretMatchesContent: false)?.paste?.highlights == false)
     }
 
     /// Text typed next takes on the style of what is deleted last.
     @Test(arguments: [true, false])
-    func endsWithACharacterInTheSurroundingStyle(endsAsItBegins: Bool) throws {
+    func endsWithACharacterInTheSurroundingStyle(endsAsItBegins: Bool) {
         let content = [StyledRun("a "), StyledRun("b").adding(.bold)]
-        let plan = try #require(
-            convert("*a b*", content: content, caretMatchesContent: false, endsAsItBegins: endsAsItBegins)?.plan)
-        #expect(plan.keystrokes.contains(.typed) == !endsAsItBegins)
-        #expect(plan.keystrokes.last == .deleteForward)
-        #expect(Replay(plan, typing: "*a b*").line == "a b")
-        #expect(Replay(plan, typing: "*a b*").leftWhenDone == [])
+        let paste = convert("*a b*", content: content, caretMatchesContent: false, endsAsItBegins: endsAsItBegins)?.paste
+        #expect(paste?.typesLastCharacter == !endsAsItBegins)
     }
 
-    /// Notes takes a different number of key presses for these than they have characters.
-    @Test(arguments: ["*ทำ*", "~~हिन्दी~~", "[မြန်မာ](a.dev)", "~~မာ~~", "`မာ`"])
-    func leavesTextAloneThatItCannotCount(source: String) {
+    /// Notes takes a different number of key presses to delete these than they have characters.
+    @Test(arguments: ["*ทำ*", "`မာ`"])
+    func leavesTextAloneThatEndsInACharacterItCannotDelete(source: String) {
         #expect(convert(source) == nil)
-    }
-
-    @Test func linkKeepsItsAddress() {
-        #expect(convert("[docs](a.dev)")?.plan?.paste?.runs.first?.link == URL(string: "https://a.dev"))
     }
 }
 
@@ -219,7 +191,7 @@ extension Conversion {
     }
 
     @Test func checkedItemIsPastedChecked() {
-        #expect(plan("[x] ")?.paste?.isCheckedItem == true)
+        #expect(plan("[x] ")?.checkedItem != nil)
     }
 }
 
@@ -240,11 +212,16 @@ extension Conversion {
         link.link = URL(string: "https://a.dev/x")
         let runs = [bold, struck, marked, link]
 
-        let paragraphs = try NoteBody(compressed: Run.document(NotesRichText.encode(runs, isCheckedItem: true))).paragraphs
+        let paragraphs = try NoteBody(compressed: Run.document(NotesRichText.encode(runs, as: .checkedItem))).paragraphs
 
         #expect(paragraphs.count == 1)
         #expect(paragraphs.first?.style == .checklist)
         #expect(paragraphs.first?.isChecked == true)
         #expect(paragraphs.first?.spans.map(\.run) == runs)
+
+        for (paragraph, style) in [(NotesRichText.Paragraph.title, NoteBody.Paragraph.Style.title), (.heading, .heading), (.subheading, .subheading)] {
+            let headings = try NoteBody(compressed: Run.document(NotesRichText.encode(runs, as: paragraph))).paragraphs
+            #expect(headings.map(\.style) == [style])
+        }
     }
 }

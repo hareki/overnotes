@@ -14,7 +14,7 @@ struct BorrowedClipboard {
 
     /// Fails, leaving the clipboard alone, when its content could not be put back or
     /// would take a while to read.
-    init?(for paste: KeyPlan.Paste) {
+    init?(holding runs: [StyledRun], as paragraph: NotesRichText.Paragraph?) {
         let clipboard = NSPasteboard.general
         guard clipboard.types?.contains(Self.remote) != true else { return nil }
         let items = clipboard.pasteboardItems ?? []
@@ -24,8 +24,8 @@ struct BorrowedClipboard {
         guard !zip(items, saved).contains(where: { !$0.types.isEmpty && $1.isEmpty }) else { return nil }
 
         Self.write([[
-            .init(NotesRichText.pasteboardType): NotesRichText.archive(paste.runs, isCheckedItem: paste.isCheckedItem),
-            .string: Data(paste.runs.map(\.text).joined().utf8),
+            .init(NotesRichText.pasteboardType): NotesRichText.archive(runs, as: paragraph),
+            .string: Data(runs.map(\.text).joined().utf8),
         ]])
         changeCount = clipboard.changeCount
     }

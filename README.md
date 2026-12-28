@@ -82,10 +82,10 @@ Then allow two things in System Settings > Privacy & Security:
 
 **Formatting without flicker.** A key tap that sees only Notes' key presses holds back the character that completes a marker, and an edit takes its place. Notes can draw at any moment, so the edit must not have a state in between that looks odd:
 
-- **Bold, italic and highlight** swap the text in one go. The caret moves in front of the Markdown, Notes' own shortcut switches the style on there, and a single Accessibility call puts the plain text in place of the Markdown.
-- **Links, strikethrough and text in several styles** arrive as a paste in Notes' own rich text format, in front of the Markdown, which is then deleted from there. Notes normally works through such a batch of key presses before it draws. The clipboard is borrowed for that moment and put back.
+- **Bold, italic, strikethrough and highlight** swap the text in one go. The caret moves in front of the Markdown, Notes' own command switches the style on there, and a single Accessibility call puts the plain text in place of the Markdown.
+- **Links and text in several styles** arrive as a paste in Notes' own rich text format. The Markdown is selected for that in one step, and the selection shows for a moment, because macOS draws before it runs a menu shortcut. The clipboard is borrowed and put back.
 
-Nothing is selected on the way, because macOS draws before it runs a menu shortcut and the selection would flash. Only a highlight over several styles still needs one.
+Neither presses keys once per character, so long text takes no longer than a word.
 
 **Starting with Notes.** launchd runs every app as a job. The launch agent asks it to keep Overnotes alive for as long as the job of Notes exists. The job's name depends on the Notes app on disk, so Overnotes repairs the agent at login after a macOS update.
 
