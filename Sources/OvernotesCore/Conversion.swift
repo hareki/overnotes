@@ -1,40 +1,33 @@
 import Foundation
 
-public enum Keystroke: Equatable, Sendable {
-    /// The key press that completed the trigger, passed on as it came.
-    case typed
-    case deleteBackward
-    case selectBackward
-    case moveRight
-    /// The command's keyboard shortcut.
-    case command(NotesCommand)
-}
-
 /// The edit that turns a completed Markdown trigger into native formatting.
 ///
-/// The keystrokes are meant to be delivered to Notes in one go: Notes works
-/// through queued events before it draws again, so none of the steps show.
-///
-/// Every conversion types the trigger's last character first. Undo then brings
-/// back exactly what was typed.
-public struct Conversion: Equatable, Sendable {
-    public struct Paste: Equatable, Sendable {
-        public var runs: [StyledRun]
-        public var isCheckedItem = false
-    }
+/// Notes may draw while an edit is under way, so what matters most is what the note
+/// looks like in between.
+public enum Conversion: Equatable, Sendable {
+    /// Nothing in between: the text changes in a single edit.
+    case swap(Swap)
+    /// For what a swap cannot do.
+    case keys(KeyPlan)
 
-    public private(set) var keystrokes: [Keystroke]
-    /// What the clipboard has to hold when `.command(.paste)` arrives.
-    public private(set) var paste: Paste?
+    /// Puts text in the place of the Markdown, in the style that the caret has there.
+    public struct Swap: Equatable, Sendable {
+        /// The Markdown without its last character, which is still to be typed. In UTF-16
+        /// units, relative to the start of the paragraph.
+        public let source: Range<Int>
+        public let content: String
+        /// Switches the style on at the caret, unless it is there already.
+        public let command: NotesCommand?
+    }
 
     /// Fails where Markdown is left alone, and where the edit would lose something.
     /// - Parameters:
     ///   - prefix: the paragraph's text up to the caret, without the typed character.
     ///   - text: `prefix` as Accessibility describes it, or nil if Notes fails to.
-    ///   - isUniform: whether a part of `prefix` looks the same all over.
+    ///   - uniformStyle: how a part of `prefix` looks if it looks the same all over.
     public init?(
         _ trigger: MarkdownTrigger, after prefix: String,
-        describedAs text: NSAttributedString?, isUniform: (Range<Int>) -> Bool
+        describedAs text: NSAttributedString?, uniformStyle: (Range<Int>) -> StyledRun?
     ) {
         let style = NotesCommand.paragraphStyle(of: text)
         if style == .monostyled { return nil }
@@ -43,142 +36,123 @@ public struct Conversion: Equatable, Sendable {
         // These commands are switches: using them again would remove the style.
         case .paragraph(.checklist) where style == .checklist,
              .paragraph(.blockQuote) where style == .blockQuote:
-            self.init(dropping: prefix)
-        case .paragraph, .checkedItem:
-            self.init(trigger, after: prefix)
+            self = .keys(KeyPlan(dropping: prefix))
+        case .paragraph(let command):
+            self = .keys(KeyPlan(dropping: prefix, thenRunning: command))
+        case .checkedItem:
+            self = .keys(KeyPlan(checkedItemInPlaceOf: prefix))
 
-        case .inline(_, let source, let range):
-            let content = prefix.substring(utf16: range)
-            // Attachments, mentions and tags would be lost.
-            guard !content.contains("\u{FFFC}") else { return nil }
+        case .inline(let inline, let source, let range):
+            // In front of the source, the caret takes on the style of the character before.
+            let surroundings = max(source.lowerBound - 1, 0)..<source.upperBound
             guard let text else {
-                // Without a description, only plain content can be put back as it was.
-                guard isUniform(source) else { return nil }
-                self.init(trigger, after: prefix, content: [StyledRun(content)])
+                // Without a description, only text in a single style can be put back as it was.
+                guard var content = uniformStyle(source) else { return nil }
+                content.text = prefix.substring(utf16: range)
+                self.init(
+                    inline, over: source, in: prefix, content: [content],
+                    caretMatchesContent: uniformStyle(surroundings) != nil)
                 return
             }
             let inHeading = style?.isHeading == true
-            let marker = text.attributes(at: source.lowerBound, effectiveRange: nil)
+            func runs(in range: Range<Int>) -> [StyledRun] {
+                StyledRun.runs(in: text.attributedSubstring(from: NSRange(range)), inHeading: inHeading)
+            }
+            let markdown = runs(in: source)
             self.init(
-                trigger, after: prefix,
-                surrounding: StyledRun("", attributes: marker, inHeading: inHeading), inHeading: inHeading,
-                content: StyledRun.runs(in: text.attributedSubstring(from: NSRange(range)), inHeading: inHeading))
+                inline, over: source, in: prefix, inHeading: inHeading, content: runs(in: range),
+                caretMatchesContent: runs(in: surroundings).haveOneStyle,
+                endsAsItBegins: [markdown.first, markdown.last].compactMap(\.self).haveOneStyle)
         }
     }
 
     /// - Parameters:
-    ///   - prefix: the paragraph's text up to the caret, without the typed character.
-    ///   - surrounding: the styles in effect around the trigger.
+    ///   - source: the Markdown in `prefix`, in UTF-16 units.
     ///   - inHeading: whether the paragraph is a heading, which is bold by itself.
-    ///   - content: the text between inline markers, with the styles it already has.
-    init(
-        _ trigger: MarkdownTrigger, after prefix: String,
-        surrounding: StyledRun = StyledRun(""), inHeading: Bool = false, content: [StyledRun] = []
+    ///   - content: the text between the markers, with the styles it already has.
+    ///   - caretMatchesContent: whether text typed in front of the source would look
+    ///     just like `content`.
+    ///   - endsAsItBegins: whether the source has the same style at both ends.
+    init?(
+        _ style: InlineStyle, over source: Range<Int>, in prefix: String, inHeading: Bool = false,
+        content: [StyledRun], caretMatchesContent: Bool = true, endsAsItBegins: Bool = true
     ) {
-        keystrokes = [.typed]
+        let markdown = prefix.substring(utf16: source)
+        let text = content.map(\.text).joined()
+        // Attachments, mentions and tags would be lost.
+        guard let last = markdown.last, last.takesOneKeyPress, !markdown.contains("\u{FFFC}") else { return nil }
 
-        switch trigger {
-        case .checkedItem:
-            // "Mark as Checked" ignores an item created in the same breath, so
-            // paste an item that is already checked and drop its placeholder.
-            replace(prefix, with: Paste(runs: [StyledRun(" ")], isCheckedItem: true))
-            keystrokes.append(.deleteBackward)
-
-        case .paragraph(let command):
-            delete(prefix)
-            keystrokes.append(.command(command))
-            // On an empty line Block Quote alone leaves the text title-sized.
-            if command == .blockQuote { keystrokes.append(.command(.body)) }
-
-        case .inline(let style, let range, _):
-            let source = prefix.substring(utf16: range)
-            let command: NotesCommand? = switch style {
-            // Applies the highlight color last picked in Notes. On highlighted text it
-            // would take the highlight away.
-            case .highlight where !content.allSatisfy { $0.highlight != nil }: .highlight
-            // Pasted italics would lose the heading's own weight.
-            case .italic where inHeading: .italic
-            default: nil
-            }
-            if let command {
-                replace(source, with: Paste(runs: content))
-                apply(command, to: content)
-                keystrokes += Self.ending(content.last, in: surrounding, inHeading: inHeading)
-            } else {
-                // Headings are bold by themselves, so there the markers only go away.
-                let runs = style == .bold && inHeading ? content : content.map { $0.adding(style) }
-                pasteInline(runs, over: source, surrounding: surrounding, inHeading: inHeading)
-            }
+        let isNew = content.contains { $0.lacks(style, inHeading: inHeading) }
+        if caretMatchesContent, !isNew || style.command != nil {
+            self = .swap(Swap(source: source, content: text, command: isNew ? style.command : nil))
+            return
         }
-    }
 
-    /// Drops the marker from a paragraph that already has the style it asks for.
-    private init(dropping marker: String) {
-        keystrokes = [.typed]
-        delete(marker)
+        guard markdown.allSatisfy(\.takesOneKeyPress) else { return nil }
+        // Only Notes knows which color was picked last, so a new highlight takes its command.
+        self = .keys(style == .highlight && isNew
+            ? KeyPlan(highlighting: content, inPlaceOf: markdown, typesLastCharacter: !endsAsItBegins)
+            : KeyPlan(
+                pasting: content.map { $0.adding(style, inHeading: inHeading) }, inPlaceOf: markdown,
+                typesLastCharacter: !endsAsItBegins))
     }
+}
 
-    /// Delete and the arrow keys move by whole characters, not UTF-16 units. One more
-    /// press takes in the character just typed.
-    private mutating func delete(_ source: String) {
-        keystrokes += Array(repeating: .deleteBackward, count: source.count + 1)
-    }
-
-    private mutating func replace(_ source: String, with paste: Paste) {
-        keystrokes += Array(repeating: .selectBackward, count: source.count + 1)
-        keystrokes.append(.command(.paste))
-        self.paste = paste
-    }
-
-    /// Pastes `runs` so that text typed next is in the surrounding style again,
-    /// although the caret inherits the style of the last run.
-    private mutating func pasteInline(
-        _ runs: [StyledRun], over source: String, surrounding: StyledRun, inHeading: Bool
-    ) {
-        let last = runs.last
-        let cannotBeSwitchedOff = (last?.strikethrough == true && !surrounding.strikethrough)
-            || (last?.highlight != nil && surrounding.highlight == nil)
-        if cannotBeSwitchedOff {
-            // Take the surrounding style from a placeholder. Undo needs one more step.
-            var placeholder = surrounding
-            placeholder.text = " "
-            replace(source, with: Paste(runs: runs + [placeholder]))
-            keystrokes.append(.deleteBackward)
-        } else {
-            replace(source, with: Paste(runs: runs))
-            keystrokes += Self.ending(last, in: surrounding, inHeading: inHeading)
+extension InlineStyle {
+    /// The command that switches the style on at the caret, if it has a shortcut in Notes.
+    fileprivate var command: NotesCommand? {
+        switch self {
+        case .bold: .bold
+        case .italic: .italic
+        case .highlight: .highlight
+        case .strikethrough, .link: nil
         }
-    }
-
-    /// The shortcuts that switch off what the caret inherits from `run`.
-    private static func ending(_ run: StyledRun?, in surrounding: StyledRun, inHeading: Bool) -> [Keystroke] {
-        guard let run else { return [] }
-        var commands: [NotesCommand] = []
-        if run.bold, !surrounding.bold, !inHeading { commands.append(.bold) }
-        if run.italic, !surrounding.italic { commands.append(.italic) }
-        if run.underline, !surrounding.underline { commands.append(.underline) }
-        return commands.map(Keystroke.command)
-    }
-
-    /// Runs `command` on the content just pasted, then switches it off at the caret.
-    private mutating func apply(_ command: NotesCommand, to content: [StyledRun]) {
-        keystrokes += Array(repeating: .selectBackward, count: content.map(\.text).joined().count)
-        keystrokes += [.command(command), .moveRight, .command(command)]
     }
 }
 
 extension StyledRun {
-    func adding(_ style: InlineStyle) -> StyledRun {
+    fileprivate func lacks(_ style: InlineStyle, inHeading: Bool) -> Bool {
+        switch style {
+        case .highlight: highlight == nil
+        default: self != adding(style, inHeading: inHeading)
+        }
+    }
+
+    func adding(_ style: InlineStyle, inHeading: Bool = false) -> StyledRun {
         var run = self
         switch style {
-        case .bold: run.bold = true
-        case .italic: run.italic = true
+        // Headings are bold by themselves, but italics replace their weight.
+        case .bold: run.bold = run.bold || !inHeading
+        case .italic:
+            run.italic = true
+            run.bold = run.bold || inHeading
         case .strikethrough: run.strikethrough = true
-        // Only text that is highlighted already gets here, and it keeps its color.
+        // Its color is not known here.
         case .highlight: break
         case .link(let url): run.link = url
         }
         return run
+    }
+}
+
+extension [StyledRun] {
+    fileprivate var haveOneStyle: Bool {
+        allSatisfy { run in
+            var run = run
+            run.text = self[0].text
+            return run == self[0]
+        }
+    }
+}
+
+extension Character {
+    /// Whether one press of an arrow key or Forward Delete surely takes in all of it, and
+    /// no more. In scripts such as Thai, Hindi and Burmese, Notes counts differently.
+    fileprivate var takesOneKeyPress: Bool {
+        let categories = unicodeScalars.map(\.properties.generalCategory)
+        // A mark on its own belongs to the letter before it.
+        return categories.count == 1 ? categories != [.spacingMark] && categories != [.nonspacingMark]
+            : !categories.contains(.otherLetter)
     }
 }
 

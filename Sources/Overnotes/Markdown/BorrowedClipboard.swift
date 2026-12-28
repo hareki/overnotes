@@ -14,7 +14,7 @@ struct BorrowedClipboard {
 
     /// Fails, leaving the clipboard alone, when its content could not be put back or
     /// would take a while to read.
-    init?(for paste: Conversion.Paste) {
+    init?(for paste: KeyPlan.Paste) {
         let clipboard = NSPasteboard.general
         guard clipboard.types?.contains(Self.remote) != true else { return nil }
         let items = clipboard.pasteboardItems ?? []

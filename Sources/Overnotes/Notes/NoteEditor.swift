@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import OvernotesCore
 
 /// The text area that shows a note.
 struct NoteEditor {
@@ -43,6 +44,9 @@ struct NoteEditor {
 
     var selection: Range<Int>? { element.range(kAXSelectedTextRangeAttribute) }
 
+    /// How long the note is, in UTF-16 units.
+    var length: Int? { element.value(kAXNumberOfCharactersAttribute) }
+
     /// True while an input method is still composing the word at the caret.
     var isComposing: Bool { !(element.range("AXTextInputMarkedRange")?.isEmpty ?? true) }
 
@@ -72,16 +76,29 @@ struct NoteEditor {
         return text
     }
 
-    /// Whether all of `range` looks the same. Works in block quotes too, where
+    /// How `range` looks if all of it looks the same. Works in block quotes, where
     /// `attributedText(in:)` does not.
-    func isUniform(_ range: Range<Int>) -> Bool {
+    func uniformStyle(of range: Range<Int>) -> StyledRun? {
         guard let data: Data = element.value(kAXRTFForRangeParameterizedAttribute, for: range.axValue),
               let text = NSAttributedString(rtf: data, documentAttributes: nil), text.length > 0
-        else { return false }
-        let all = NSRange(location: 0, length: text.length)
-        var uniform = NSRange()
-        text.attributes(at: 0, longestEffectiveRange: &uniform, in: all)
-        return uniform == all
+        else { return nil }
+        // Emoji have a font of their own, so the attributes alone do not tell.
+        var styles: [StyledRun?] = []
+        text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attributes, _, _ in
+            styles.append(StyledRun(rtfAttributes: attributes))
+        }
+        return styles.allSatisfy { $0 == styles[0] } ? styles[0] : nil
+    }
+
+    func moveCaret(to position: Int) -> Bool {
+        element.set(kAXSelectedTextRangeAttribute, to: (position..<position).axValue)
+    }
+
+    /// Replaces text in a single edit, without selecting it. If the caret is in front of
+    /// `range`, the new text gets the style that text typed there would have.
+    func replace(_ range: Range<Int>, with text: String) -> Bool {
+        let edit: [String: CFTypeRef] = ["AXReplacementRange": range.axValue, "AXReplacementText": text as CFString]
+        return element.value("AXReplaceRangeWithText", for: edit as CFDictionary) ?? false
     }
 
     /// Where `range` is on screen.

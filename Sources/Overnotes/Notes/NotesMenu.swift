@@ -24,7 +24,7 @@ final class NotesMenu {
     /// first. Without that, Bold and Italic only ever add their style.
     private func run(_ item: AXUIElement) -> Bool {
         guard let shortcut = Shortcut(of: item, on: .current) else { return item.press() }
-        shortcut.keyPress(from: .withoutHeldKeys).forEach { $0.postToPid(application.pid) }
+        shortcut.keyPress(from: .withoutHeldKeys)?.postToPid(application.pid)
         return true
     }
 
@@ -52,6 +52,9 @@ final class NotesMenu {
         }
         return menuBar.flatMap(search)
     }
+
+    /// The title in the menu bar, above the commands that style text.
+    var formatMenu: AXUIElement? { menuBar.flatMap { Self.entries(of: $0)["Format"] } }
 
     private var menuBar: AXUIElement? { application.value(kAXMenuBarAttribute) }
 

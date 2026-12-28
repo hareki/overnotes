@@ -19,8 +19,9 @@ extension AXUIElement {
         value(attribute, as: AXValue.self)?.range
     }
 
-    func set(_ attribute: String, to value: CFTypeRef) {
-        AXUIElementSetAttributeValue(self, attribute as CFString, value)
+    @discardableResult
+    func set(_ attribute: String, to value: CFTypeRef) -> Bool {
+        AXUIElementSetAttributeValue(self, attribute as CFString, value) == .success
     }
 
     func press() -> Bool {

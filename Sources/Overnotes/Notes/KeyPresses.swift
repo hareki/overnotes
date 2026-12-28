@@ -8,18 +8,21 @@ extension CGEventSource {
 }
 
 extension CGEvent {
-    /// A key going down and up again.
-    static func keyPress(_ keyCode: CGKeyCode, _ flags: CGEventFlags, from source: CGEventSource?) -> [CGEvent] {
-        [true, false].compactMap { keyDown in
-            let event = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: keyDown)
-            event?.flags = flags
-            return event
-        }
+    /// Only the key going down, which is all that Notes acts on. Every further event in
+    /// a batch makes it likelier that Notes draws halfway through.
+    static func keyPress(_ keyCode: CGKeyCode, _ flags: CGEventFlags = [], from source: CGEventSource?) -> CGEvent? {
+        let event = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true)
+        event?.flags = flags
+        return event
+    }
+
+    static func forwardDelete(from source: CGEventSource?) -> CGEvent? {
+        keyPress(CGKeyCode(kVK_ForwardDelete), .maskSecondaryFn, from: source)
     }
 }
 
 extension Shortcut {
-    func keyPress(from source: CGEventSource?) -> [CGEvent] {
+    func keyPress(from source: CGEventSource?) -> CGEvent? {
         let flags: [(Int, CGEventFlags)] = [
             (cmdKey, .maskCommand), (shiftKey, .maskShift), (optionKey, .maskAlternate), (controlKey, .maskControl),
         ]

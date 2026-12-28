@@ -32,8 +32,8 @@ macOS starts Overnotes when Notes opens, and it ends when Notes quits. Nothing r
 | `[name](url)`     | Link          |
 
 Notes converts `--- `, `* `, `- ` and `1. ` itself while Edit > Substitutions > Smart Lists is on.
-Markdown is left alone in Monostyled paragraphs. Highlights use the color last picked in Notes.
-Undo brings back what you typed.
+Markdown is left alone in Monostyled paragraphs, and in some cases around text in scripts such as Thai and Hindi. Highlights use the color last picked in Notes.
+Undo brings back what you typed. For inline styles that is without the last character, which never gets into the note.
 
 ## Toolbar
 
@@ -80,7 +80,12 @@ Then allow two things in System Settings > Privacy & Security:
 - `Sources/OvernotesCore` holds the logic that needs no Mac UI: recognizing Markdown, reading the styles around it, planning the edit, Notes' rich text format, the note database and search. `swift test` covers it.
 - `Sources/Overnotes` talks to Notes and draws the UI.
 
-**Formatting without flicker.** A key tap that sees only Notes' key presses holds back the character that completes a marker. In its place it sends the whole edit as one batch of key presses. Notes works through queued events before it draws again, so the steps in between never show. Inline styles arrive as a single paste in Notes' own rich text format; the clipboard is borrowed for that moment and put back.
+**Formatting without flicker.** A key tap that sees only Notes' key presses holds back the character that completes a marker, and an edit takes its place. Notes can draw at any moment, so the edit must not have a state in between that looks odd:
+
+- **Bold, italic and highlight** swap the text in one go. The caret moves in front of the Markdown, Notes' own shortcut switches the style on there, and a single Accessibility call puts the plain text in place of the Markdown.
+- **Links, strikethrough and text in several styles** arrive as a paste in Notes' own rich text format, in front of the Markdown, which is then deleted from there. Notes normally works through such a batch of key presses before it draws. The clipboard is borrowed for that moment and put back.
+
+Nothing is selected on the way, because macOS draws before it runs a menu shortcut and the selection would flash. Only a highlight over several styles still needs one.
 
 **Starting with Notes.** launchd runs every app as a job. The launch agent asks it to keep Overnotes alive for as long as the job of Notes exists. The job's name depends on the Notes app on disk, so Overnotes repairs the agent at login after a macOS update.
 

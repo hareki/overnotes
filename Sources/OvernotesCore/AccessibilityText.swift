@@ -23,6 +23,28 @@ extension StyledRun {
         link = attributes[.accessibilityLink] as? URL
         highlight = Highlight(styleName: attributes[.accessibilityStyleName] as? String ?? "")
     }
+
+    /// For text in block quotes, which Notes only gives away as RTF. Fails if it has a
+    /// highlight in an unknown color.
+    public init?(rtfAttributes attributes: [NSAttributedString.Key: Any]) {
+        self.init("")
+        let traits = (attributes[.font] as? NSFont)?.fontDescriptor.symbolicTraits ?? []
+        bold = traits.contains(.bold)
+        italic = traits.contains(.italic)
+        underline = (attributes[.underlineStyle] as? Int ?? 0) != 0
+        strikethrough = (attributes[.strikethroughStyle] as? Int ?? 0) != 0
+        link = attributes[.link] as? URL
+        if attributes[.textHighlightStyle] != nil {
+            let colors: [NSAttributedString.TextHighlightColorScheme: Highlight] = [
+                .purple: .purple, .pink: .pink, .orange: .orange, .mint: .mint, .blue: .blue,
+            ]
+            let name = attributes[.textHighlightColorScheme]
+            let scheme = name as? NSAttributedString.TextHighlightColorScheme
+                ?? (name as? String).map(NSAttributedString.TextHighlightColorScheme.init(rawValue:))
+            guard let color = scheme.flatMap({ colors[$0] }) else { return nil }
+            highlight = color
+        }
+    }
 }
 
 extension NSAttributedString.Key {

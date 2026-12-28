@@ -9,23 +9,32 @@ final class KeyTap: @unchecked Sendable {
         /// Looks at this key press again once `isReady`, and holds it and those
         /// after it until then.
         case hold(until: () -> Bool)
-        /// Sends other key presses instead, and holds the ones after this until
-        /// `isDone`. `then` always runs, even if the tap ends first.
-        case replace(with: [CGEvent], until: () -> Bool, then: () -> Void)
+        /// Sends other key presses instead, and holds the ones after this until all
+        /// steps are done.
+        case replace(Step)
+    }
+
+    struct Step {
+        let keyPresses: [CGEvent]
+        let isDone: () -> Bool
+        /// Always runs, also when `isDone` never comes true or the tap ends. Can add a step.
+        let then: () -> Step?
     }
 
     typealias Handler = (CGEvent) -> Verdict
 
     private struct Hold {
         var keyPresses: [CGEvent]
-        let isOver: () -> Bool
-        var then: (() -> Void)?
+        /// Nil once there is nothing left to wait for.
+        var step: Step?
         /// Counts checks, not time. A check takes about a millisecond, but far
         /// longer while the process hangs, which then gets the time it needs.
         var checksLeft = 500
     }
 
     private static let releaseMark: Int64 = 0x4F56_4E54
+    /// On key presses of later steps, which must not be held themselves.
+    private static let ownMark: Int64 = 0x4F56_4E55
     /// Types nothing, in case the tap is gone when the mark arrives.
     private static let unusedKey: CGKeyCode = 0xFF
 
@@ -34,6 +43,7 @@ final class KeyTap: @unchecked Sendable {
     private var port: CFMachPort!
     private var runLoop: CFRunLoop!
     private var held: Hold?
+    private var nextCheck: CFRunLoopTimer?
 
     init?(pid: pid_t, handler: @escaping Handler) {
         self.pid = pid
@@ -77,6 +87,8 @@ final class KeyTap: @unchecked Sendable {
         case .keyDown where event.getIntegerValueField(.eventSourceUserData) == Self.releaseMark:
             releaseHeldKeys(proxy)
             return false
+        case .keyDown where event.getIntegerValueField(.eventSourceUserData) == Self.ownMark:
+            return true
         case .keyDown where held != nil:
             event.copy().map { held?.keyPresses.append($0) }
             return false
@@ -97,10 +109,10 @@ final class KeyTap: @unchecked Sendable {
             return true
         case .hold(let isReady):
             guard let keyPress = keyPress.copy() else { return true }
-            hold(Hold(keyPresses: [keyPress] + rest, isOver: isReady))
-        case .replace(let events, let isDone, let then):
-            events.forEach { $0.tapPostEvent(proxy) }
-            hold(Hold(keyPresses: rest, isOver: isDone, then: then))
+            hold(Hold(keyPresses: [keyPress] + rest, step: Step(keyPresses: [], isDone: isReady, then: { nil })))
+        case .replace(let step):
+            step.keyPresses.forEach { $0.tapPostEvent(proxy) }
+            hold(Hold(keyPresses: rest, step: step))
         }
         return false
     }
@@ -115,17 +127,22 @@ final class KeyTap: @unchecked Sendable {
     }
 
     private func checkHeldKeys(after delay: TimeInterval) {
+        // One may still be waiting from the hold before.
+        nextCheck.map(CFRunLoopTimerInvalidate)
         let timer = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + delay, 0, 0, 0) { [self] _ in
             guard var hold = held else { return }
-            hold.checksLeft -= 1
-            guard hold.isOver() || hold.checksLeft <= 0 else {
+            if let step = hold.step {
+                hold.checksLeft -= 1
+                if step.isDone() || hold.checksLeft <= 0 {
+                    hold = Hold(keyPresses: hold.keyPresses, step: step.then())
+                    for keyPress in hold.step?.keyPresses ?? [] {
+                        keyPress.setIntegerValueField(.eventSourceUserData, value: Self.ownMark)
+                        keyPress.postToPid(pid)
+                    }
+                }
                 held = hold
-                return checkHeldKeys(after: 0.001)
+                if hold.step != nil { return checkHeldKeys(after: 0.001) }
             }
-            hold.then?()
-            hold.then = nil
-            hold.checksLeft = 0
-            held = hold
             if hold.keyPresses.isEmpty {
                 held = nil
             } else if CFMachPortIsValid(port) {
@@ -137,6 +154,7 @@ final class KeyTap: @unchecked Sendable {
                 hold.keyPresses.forEach { $0.postToPid(pid) }
             }
         }
+        nextCheck = timer
         CFRunLoopAddTimer(CFRunLoopGetCurrent(), timer, .commonModes)
     }
 
@@ -150,7 +168,7 @@ final class KeyTap: @unchecked Sendable {
 
     private func releaseHeldKeys(_ proxy: CGEventTapProxy) {
         // A repeated request can arrive when the next hold has already begun.
-        guard let hold = held, hold.checksLeft <= 0 else { return }
+        guard let hold = held, hold.step == nil else { return }
         held = nil
         for (index, keyPress) in hold.keyPresses.enumerated() {
             let rest = Array(hold.keyPresses[(index + 1)...])

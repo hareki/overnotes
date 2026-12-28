@@ -59,12 +59,21 @@ private let boldItalic = ".AppleSystemUIFontEmphasizedItalic"
 
 @Suite struct Planning {
     private func plan(
-        _ source: String, as text: NSAttributedString?, isUniform: @escaping (Range<Int>) -> Bool = { _ in true }
+        _ source: String, as text: NSAttributedString?,
+        uniformStyle: @escaping (Range<Int>) -> StyledRun? = { _ in StyledRun("") }
     ) -> Conversion? {
         let prefix = String(source.dropLast())
         return MarkdownTrigger.completed(by: source.last!, after: prefix).flatMap {
-            Conversion($0, after: prefix, describedAs: text, isUniform: isUniform)
+            Conversion($0, after: prefix, describedAs: text, uniformStyle: uniformStyle)
         }
+    }
+
+    private func keys(_ conversion: Conversion?) -> KeyPlan? {
+        if case .keys(let plan) = conversion { plan } else { nil }
+    }
+
+    private func swaps(_ conversion: Conversion?) -> Bool? {
+        conversion.map { if case .swap = $0 { true } else { false } }
     }
 
     @Test(arguments: ["# ", "[x] ", "**b**", "`b`"])
@@ -74,36 +83,67 @@ private let boldItalic = ".AppleSystemUIFontEmphasizedItalic"
 
     @Test func onlyDropsTheMarkerOfAStyleThatIsAlreadyThere() {
         let dropped: [Keystroke] = [.typed, .deleteBackward, .deleteBackward, .deleteBackward]
-        #expect(plan("[] ", as: described(("[]", look(nil, list: "checklist item, completed"))))?.keystrokes == dropped)
-        #expect(plan("[] ", as: described(("[]", look())))?.keystrokes == dropped + [.command(.checklist)])
-        #expect(plan("> ", as: nil)?.keystrokes == dropped.dropLast())
-        #expect(plan("> ", as: described((">", look())))?.keystrokes.last == .command(.body))
+        let checklist = described(("[]", look(nil, list: "checklist item, completed")))
+        #expect(keys(plan("[] ", as: checklist))?.keystrokes == dropped)
+        #expect(keys(plan("[] ", as: described(("[]", look()))))?.keystrokes == dropped + [.command(.checklist)])
+        #expect(keys(plan("> ", as: nil))?.keystrokes == dropped.dropLast())
+        #expect(keys(plan("> ", as: described((">", look()))))?.keystrokes.last == .command(.body))
     }
 
     @Test func keepsTheStylesBetweenTheMarkers() {
         let url = URL(string: "https://a.dev")!
         let text = described(
             ("say **a ", look()), ("b", look(font: italic)), ("c", look(with: [.accessibilityLink: url])), ("*", look()))
-        #expect(plan("say **a bc**", as: text)?.paste?.runs == [
+        #expect(keys(plan("say **a bc**", as: text))?.paste?.runs == [
             StyledRun("a ").adding(.bold), StyledRun("b").adding(.italic).adding(.bold),
             StyledRun("c").adding(.link(url)).adding(.bold),
         ])
     }
 
-    @Test func carriesOnInTheStyleAroundTheMarkers() {
-        #expect(plan("**b**", as: described(("**b*", look())))?.keystrokes.last == .command(.bold))
-        #expect(plan("**b**", as: described(("**b*", look(font: bold))))?.keystrokes.last == .command(.paste))
+    /// Swapped text looks like the character in front of the caret.
+    @Test func swapsOnlyWhereTheCaretLooksLikeTheContent() {
+        #expect(swaps(plan("`b`", as: described(("`b", look())))) == true)
+        #expect(swaps(plan("a `b`", as: described(("a `b", look(font: bold))))) == true)
+        #expect(swaps(plan("a `b`", as: described(("a", look(font: bold)), (" `b", look())))) == true)
+        #expect(swaps(plan("a `b`", as: described(("a ", look(font: bold)), ("`b", look())))) == false)
+        #expect(swaps(plan("a `b`", as: described(("a `", look()), ("b", look(font: bold))))) == false)
+    }
+
+    @Test func typesTheLastCharacterOnlyIfTheSourceEndsInAnotherStyle() {
+        let both = described(("*a ", look()), ("b", look(font: bold)))
+        #expect(keys(plan("*a b*", as: both))?.keystrokes.first == .typed)
+        let middle = described(("**a ", look()), ("b", look(font: italic)), ("*", look()))
+        #expect(keys(plan("**a b**", as: middle))?.keystrokes.first == .moveLeft)
+    }
+
+    @Test func headingsAreBoldAlready() {
+        let conversion = plan("**b**", as: described(("**b*", look("Title", font: bold))))
+        #expect(conversion == .swap(.init(source: 0..<4, content: "b", command: nil)))
     }
 
     @Test func refusesToLoseAttachments() {
         #expect(plan("**a\u{FFFC}**", as: described(("**a\u{FFFC}*", look()))) == nil)
+        #expect(plan("[a](b.dev/\u{FFFC})", as: described(("[a](b.dev/\u{FFFC}", look()))) == nil)
     }
 
-    @Test func putsBackQuotedTextOnlyIfItIsPlain() {
-        var asked: [Range<Int>] = []
-        let plain = plan("a **b**", as: nil) { asked.append($0); return true }
-        #expect(plain?.paste?.runs == [StyledRun("b").adding(.bold)])
-        #expect(asked == [2..<6])
-        #expect(plan("a **b**", as: nil) { _ in false } == nil)
+    @Test func keepsTheStyleOfQuotedText() {
+        var struck = StyledRun("")
+        struck.strikethrough = true
+        // A quote in a single style, one with another style in front, and one with several.
+        #expect(swaps(plan("a **b**", as: nil) { _ in struck }) == true)
+        let pasted = plan("a **b**", as: nil) { $0 == 2..<6 ? struck : nil }
+        #expect(keys(pasted)?.paste?.runs == [{ var run = struck; run.text = "b"; return run.adding(.bold) }()])
+        #expect(plan("a **b**", as: nil) { _ in nil } == nil)
+    }
+
+    @Test func readsTheStyleOfQuotedText() {
+        let font = NSFontManager.shared.convert(.systemFont(ofSize: 15), toHaveTrait: [.boldFontMask, .italicFontMask])
+        let run = StyledRun(rtfAttributes: [
+            .font: font, .strikethroughStyle: 1, .textHighlightStyle: NSAttributedString.TextHighlightStyle.default,
+            .textHighlightColorScheme: NSAttributedString.TextHighlightColorScheme.blue,
+        ])
+        #expect(run?.bold == true && run?.italic == true && run?.strikethrough == true && run?.underline == false)
+        #expect(run?.highlight == .blue)
+        #expect(StyledRun(rtfAttributes: [.textHighlightStyle: NSAttributedString.TextHighlightStyle.default]) == nil)
     }
 }
