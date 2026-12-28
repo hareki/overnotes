@@ -12,6 +12,7 @@ import Testing
     @Test func ignoresCaseDiacriticsAndSpaces() {
         #expect(FuzzyMatch("ap eco", in: "Apple Ecosystem") != nil)
         #expect(FuzzyMatch("ghi chu", in: "Ghi chú") != nil)
+        #expect(FuzzyMatch("da nang", in: "Đà Nẵng") != nil)
         #expect(FuzzyMatch("xyz", in: "Todos") == nil)
     }
 

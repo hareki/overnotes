@@ -6,13 +6,14 @@ struct FuzzyMatch {
     /// The characters of the title that the query matched, for highlighting.
     let matched: [String.Index]
 
-    static let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+    private static let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
 
     /// Matches when every character of `query` appears in `title` in order,
     /// ignoring case and diacritics. Spaces in the query are skipped, so
     /// "ap eco" finds "Apple Ecosystem".
     init?(_ query: String, in title: String) {
-        var rest = query.filter { !$0.isWhitespace }[...]
+        let title = title.withFoldableD
+        var rest = query.withFoldableD.filter { !$0.isWhitespace }[...]
         var score = 0
         var matched: [String.Index] = []
         var start = title.startIndex
@@ -28,6 +29,11 @@ struct FuzzyMatch {
 
         self.score = score * 100 - title.count
         self.matched = matched
+    }
+
+    /// Where `text` first contains `query`, ignoring case and diacritics.
+    static func range(of query: String, in text: String) -> Range<String.Index>? {
+        text.withFoldableD.range(of: query.withFoldableD, options: options)
     }
 
     /// Prefers continuing the current run, then the next word start, then the
@@ -61,5 +67,14 @@ struct FuzzyMatch {
         guard index > title.startIndex else { return true }
         let previous = title[title.index(before: index)]
         return !(previous.isLetter || previous.isNumber)
+    }
+}
+
+extension String {
+    /// The text with đ written as ď. To Unicode, đ is a letter of its own and not a d
+    /// with a diacritic, so nobody would find it by typing d. ď takes up the same
+    /// space, so indices into this text also fit the original.
+    fileprivate var withFoldableD: String {
+        String(decoding: utf16.map { $0 == 0x0111 ? 0x010F : $0 == 0x0110 ? 0x010E : $0 }, as: UTF16.self)
     }
 }
