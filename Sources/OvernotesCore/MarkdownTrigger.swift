@@ -75,6 +75,8 @@ extension MarkdownTrigger {
         guard let runEnd = text[..<contentEnd].lastIndex(of: mark).map({ $0 + 1 }) else { return nil }
         let runStart = text[..<runEnd].lastIndex { $0 != mark }.map { $0 + 1 } ?? 0
         guard runEnd - runStart == width, !isSpace(text[runEnd]) else { return nil }
+        // Emoji such as *️⃣ begin with a plain mark.
+        guard text[runEnd] != 0xFE0F, text[runEnd] != 0x20E3 else { return nil }
         // After an operand these are operators: `a*b*c`, `(a+b)*c*d`.
         guard runStart == 0 || !endsOperand(text[runStart - 1]) else { return nil }
 

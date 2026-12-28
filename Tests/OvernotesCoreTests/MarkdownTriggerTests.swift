@@ -66,6 +66,7 @@ private func content(of trigger: MarkdownTrigger?, in text: String) -> String? {
     }
 
     @Test(arguments: [
+        "*️⃣ note*",
         "2 * 3 * 4", "**", "****", "** a**", "**a **", "* a*", "a*b*", "==mark==", "~~~~", "x**y**",
         "(1+r)*(1+r)*P", "A[i]*B[j]*2", "``", "```", "```swift`", "` a`", "`a `",
     ])
