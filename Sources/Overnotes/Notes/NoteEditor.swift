@@ -66,33 +66,24 @@ struct NoteEditor {
         return String(text[text.index(after: lineBreak)...])
     }
 
-    /// The text with its styles. Links have their URL, where Notes only names the
-    /// element that knows it.
-    func attributedText(in range: Range<Int>) -> NSAttributedString? {
-        guard let described: NSAttributedString = element.value(
-            kAXAttributedStringForRangeParameterizedAttribute, for: range.axValue)
-        else { return nil }
-        let text = NSMutableAttributedString(attributedString: described)
-        let all = NSRange(location: 0, length: described.length)
-        described.enumerateAttribute(.accessibilityLink, in: all) { link, range, _ in
-            guard let url = link.flatMap(AXUIElement.cast)?.value(kAXURLAttribute, as: URL.self) else { return }
-            text.addAttribute(.accessibilityLink, value: url, range: range)
+    /// The text with its styles, or nil if Notes does not tell. Links have their URL, where
+    /// Notes only names the element that knows it.
+    func styledText(in range: Range<Int>) -> StyledText? {
+        if let described: NSAttributedString = element.value(
+            kAXAttributedStringForRangeParameterizedAttribute, for: range.axValue), described.length > 0 {
+            let text = NSMutableAttributedString(attributedString: described)
+            let all = NSRange(location: 0, length: described.length)
+            described.enumerateAttribute(.accessibilityLink, in: all) { link, range, _ in
+                guard let url = link.flatMap(AXUIElement.cast)?.value(kAXURLAttribute, as: URL.self) else { return }
+                text.addAttribute(.accessibilityLink, value: url, range: range)
+            }
+            return StyledText(described: text)
         }
-        return text
-    }
-
-    /// How `range` looks if all of it looks the same. Works in block quotes, where
-    /// `attributedText(in:)` does not.
-    func uniformStyle(of range: Range<Int>) -> StyledRun? {
+        // Accessibility does not describe block quotes.
         guard let data: Data = element.value(kAXRTFForRangeParameterizedAttribute, for: range.axValue),
-              let text = NSAttributedString(rtf: data, documentAttributes: nil), text.length > 0
+              let text = NSAttributedString(rtf: data, documentAttributes: nil)
         else { return nil }
-        // Emoji have a font of their own, so the attributes alone do not tell.
-        var styles: [StyledRun?] = []
-        text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attributes, _, _ in
-            styles.append(StyledRun(rtfAttributes: attributes))
-        }
-        return styles.allSatisfy { $0 == styles[0] } ? styles[0] : nil
+        return StyledText(quoted: text)
     }
 
     func moveCaret(to position: Int) -> Bool { select(position..<position) }

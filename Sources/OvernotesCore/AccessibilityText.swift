@@ -1,22 +1,60 @@
 import AppKit
 
-/// Inline styles of text that Notes describes through Accessibility.
-extension StyledRun {
-    /// - Parameter inHeading: headings are set in a bold font without being "bold".
-    static func runs(in text: NSAttributedString, inHeading: Bool) -> [StyledRun] {
-        var runs: [StyledRun] = []
-        text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attributes, range, _ in
-            let string = text.attributedSubstring(from: range).string
-            runs.append(StyledRun(string, attributes: attributes, inHeading: inHeading))
+/// Text of a note with its styles, as Notes describes it.
+public struct StyledText {
+    /// The style of the paragraph that the text starts in, or nil if it is an unknown one.
+    public let paragraph: NotesCommand?
+    package let runs: [StyledRun]
+
+    /// - Parameter text: as Accessibility describes it, with the URL of every link.
+    public init(described text: NSAttributedString) {
+        paragraph = text.length > 0 ? .paragraphStyle(text.attributes(at: 0, effectiveRange: nil)) : nil
+        runs = text.runs.map { StyledRun($0.text, attributes: $0.attributes) }
+    }
+
+    /// For text in block quotes, the only text that Accessibility fails to describe. Notes
+    /// gives that away as RTF. Fails if it has a highlight in an unknown color.
+    public init?(quoted text: NSAttributedString) {
+        let runs = text.runs.map { StyledRun($0.text, rtfAttributes: $0.attributes) }
+        guard !runs.contains(nil) else { return nil }
+        paragraph = .blockQuote
+        self.runs = runs.compactMap(\.self)
+    }
+
+    /// - Parameter range: in UTF-16 units.
+    func runs(in range: Range<Int>) -> [StyledRun] {
+        var end = 0
+        return runs.compactMap { run in
+            let start = end
+            end += run.text.utf16.count
+            let part = range.clamped(to: start..<end)
+            guard !part.isEmpty else { return nil }
+            var run = run
+            run.text = run.text.substring(utf16: part.lowerBound - start..<part.upperBound - start)
+            return run
+        }
+    }
+}
+
+extension NSAttributedString {
+    fileprivate var runs: [(text: String, attributes: [Key: Any])] {
+        var runs: [(String, [Key: Any])] = []
+        enumerateAttributes(in: NSRange(location: 0, length: length)) { attributes, range, _ in
+            runs.append((attributedSubstring(from: range).string, attributes))
         }
         return runs
     }
+}
 
-    package init(_ text: String, attributes: [NSAttributedString.Key: Any], inHeading: Bool) {
+extension StyledRun {
+    /// Inline styles of text that Notes describes through Accessibility.
+    init(_ text: String, attributes: [NSAttributedString.Key: Any]) {
         self.init(text)
         let font = (attributes[.accessibilityFont] as? [String: Any])?["AXFontName"] as? String ?? ""
         italic = font.contains("Italic") || font.contains("Oblique")
-        // Italics replace the heading's own weight, so there bold has to be spelled out.
+        // Headings are set in a bold font without being "bold". Italics replace the heading's
+        // own weight, so there bold has to be spelled out.
+        let inHeading = NotesCommand.paragraphStyle(attributes)?.isHeading == true
         bold = (font.contains("Bold") || font.contains("Emphasized")) && (!inHeading || italic)
         underline = (attributes[.accessibilityUnderline] as? Int ?? 0) != 0
         strikethrough = attributes[.accessibilityStrikethrough] as? Bool ?? false
@@ -26,8 +64,8 @@ extension StyledRun {
 
     /// For text in block quotes, which Notes only gives away as RTF. Fails if it has a
     /// highlight in an unknown color.
-    public init?(rtfAttributes attributes: [NSAttributedString.Key: Any]) {
-        self.init("")
+    init?(_ text: String, rtfAttributes attributes: [NSAttributedString.Key: Any]) {
+        self.init(text)
         let traits = (attributes[.font] as? NSFont)?.fontDescriptor.symbolicTraits ?? []
         bold = traits.contains(.bold)
         italic = traits.contains(.italic)
@@ -63,11 +101,9 @@ extension StyledRun.Highlight {
 }
 
 extension NotesCommand {
-    /// The style of the paragraph that `text` starts in, or nil if it is an unknown one.
-    /// - Parameter text: nil for a block quote, the only text Notes fails to describe.
-    package static func paragraphStyle(of text: NSAttributedString?) -> NotesCommand? {
-        guard let text, text.length > 0 else { return .blockQuote }
-        let attributes = text.attributes(at: 0, effectiveRange: nil)
+    /// The style of the paragraph that text with these attributes is in, or nil if it is an
+    /// unknown one.
+    fileprivate static func paragraphStyle(_ attributes: [NSAttributedString.Key: Any]) -> NotesCommand? {
         let styleName = attributes[.accessibilityStyleName] as? String ?? ""
         let listPrefix = (attributes[.accessibilityListItemPrefix] as? NSAttributedString)?.string
             ?? attributes[.accessibilityListItemPrefix] as? String ?? ""
@@ -78,7 +114,7 @@ extension NotesCommand {
         }
     }
 
-    package var isHeading: Bool { self == .title || self == .heading || self == .subheading }
+    fileprivate var isHeading: Bool { self == .title || self == .heading || self == .subheading }
 
     private static let paragraphStyles: [(name: String, command: NotesCommand)] = [
         ("Title", .title), ("Heading", .heading), ("Subheading", .subheading), ("Body", .body),

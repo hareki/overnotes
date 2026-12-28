@@ -142,7 +142,7 @@ final class MarkdownFormatter: @unchecked Sendable {
             // The first character tells, and is the same style throughout even in a heading,
             // where emoji are not bold.
             let first = start..<start + String(swap.content.prefix(1)).utf16.count
-            if usesMenuItem, editor.uniformStyle(of: first)?.strikethrough == false {
+            if usesMenuItem, editor.styledText(in: first)?.runs.first?.strikethrough == false {
                 return markdown.putBack(inPlaceOf: markdown.content)
             }
             // Normally happens before Notes draws.
@@ -309,10 +309,9 @@ final class MarkdownFormatter: @unchecked Sendable {
     }
 
     private func conversion(for trigger: MarkdownTrigger, on line: Line) -> Conversion? {
-        Conversion(
-            trigger, after: line.prefix,
-            describedAs: line.editor.attributedText(in: line.start..<line.caret),
-            uniformStyle: { line.editor.uniformStyle(of: line.start + $0.lowerBound..<line.start + $0.upperBound) })
+        line.editor.styledText(in: line.start..<line.caret).flatMap {
+            Conversion(trigger, after: line.prefix, describedAs: $0)
+        }
     }
 
     private func keyPresses(for plan: KeyPlan, typed: CGEvent) -> [CGEvent]? {

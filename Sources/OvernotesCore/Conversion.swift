@@ -40,13 +40,9 @@ public enum Conversion: Equatable, Sendable {
     /// Fails where Markdown is left alone, and where the edit would lose something.
     /// - Parameters:
     ///   - prefix: the paragraph's text up to the caret, without the typed character.
-    ///   - text: `prefix` as Accessibility describes it, or nil if Notes fails to.
-    ///   - uniformStyle: how a part of `prefix` looks if it looks the same all over.
-    public init?(
-        _ trigger: MarkdownTrigger, after prefix: String,
-        describedAs text: NSAttributedString?, uniformStyle: (Range<Int>) -> StyledRun?
-    ) {
-        let style = NotesCommand.paragraphStyle(of: text)
+    ///   - text: `prefix` as Notes describes it.
+    public init?(_ trigger: MarkdownTrigger, after prefix: String, describedAs text: StyledText) {
+        let style = text.paragraph
         if style == .monostyled { return nil }
 
         switch trigger {
@@ -60,25 +56,15 @@ public enum Conversion: Equatable, Sendable {
             self = .keys(KeyPlan(checkedItemInPlaceOf: prefix))
 
         case .inline(let inline, let source, let range):
+            let content = text.runs(in: range)
+            // The styles are found by their place in the text, which has to be the same for that.
+            guard content.map(\.text).joined() == prefix.substring(utf16: range) else { return nil }
             // In front of the source, the caret takes on the style of the character before.
             let surroundings = max(source.lowerBound - 1, 0)..<source.upperBound
-            guard let text else {
-                // Without a description, only text in a single style can be put back as it was.
-                guard var content = uniformStyle(source) else { return nil }
-                content.text = prefix.substring(utf16: range)
-                self.init(
-                    inline, over: source, in: prefix, content: [content],
-                    caretMatchesContent: uniformStyle(surroundings) != nil)
-                return
-            }
-            let heading = style.flatMap(NotesRichText.Paragraph.init(heading:)), inHeading = heading != nil
-            func runs(in range: Range<Int>) -> [StyledRun] {
-                StyledRun.runs(in: text.attributedSubstring(from: NSRange(range)), inHeading: inHeading)
-            }
-            let markdown = runs(in: source)
+            let markdown = text.runs(in: source)
             self.init(
-                inline, over: source, in: prefix, heading: heading, content: runs(in: range),
-                caretMatchesContent: runs(in: surroundings).haveOneStyle,
+                inline, over: source, in: prefix, heading: style.flatMap(NotesRichText.Paragraph.init(heading:)),
+                content: content, caretMatchesContent: text.runs(in: surroundings).haveOneStyle,
                 endsAsItBegins: [markdown.first, markdown.last].compactMap(\.self).haveOneStyle)
         }
     }

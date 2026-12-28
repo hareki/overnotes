@@ -8,14 +8,11 @@ public struct SelectionStyles: Equatable {
 
     public init() {}
 
-    /// - Parameter text: The selection as Accessibility describes it, or nil if Notes
-    ///   fails to.
-    public init(of text: NSAttributedString?) {
-        paragraph = .paragraphStyle(of: text)
+    /// - Parameter text: The selection as Notes describes it.
+    public init(of text: StyledText) {
+        paragraph = text.paragraph
 
-        guard let text else { return }
-        let runs = StyledRun.runs(in: text, inHeading: paragraph?.isHeading == true)
-            .filter { !$0.text.allSatisfy(\.isWhitespace) }
+        let runs = text.runs.filter { !$0.text.allSatisfy(\.isWhitespace) }
         guard !runs.isEmpty else { return }
         let styles: [(NotesCommand, (StyledRun) -> Bool)] = [
             (.bold, \.bold), (.italic, \.italic), (.underline, \.underline),

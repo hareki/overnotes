@@ -170,7 +170,7 @@ extension Conversion {
 @Suite struct LineMarkers {
     private func keyPlan(_ source: String) -> KeyPlan? {
         let text = NSAttributedString(string: String(source.dropLast()), attributes: [.accessibilityStyleName: "Body"])
-        return plan(source, as: text)?.plan
+        return plan(source, as: StyledText(described: text))?.plan
     }
 
     @Test(arguments: [

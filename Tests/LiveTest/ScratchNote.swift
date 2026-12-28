@@ -180,45 +180,36 @@ final class ScratchNote {
     func describe(from start: Int) -> String {
         let range = start..<max(start, length)
         guard !range.isEmpty else { return "" }
-        let text: NSAttributedString? = editor.value(kAXAttributedStringForRangeParameterizedAttribute, for: range.axValue)
-        let style = NotesCommand.paragraphStyle(of: text)
+        let described: NSAttributedString? = editor.value(kAXAttributedStringForRangeParameterizedAttribute, for: range.axValue)
+        let text = described.map(styled) ?? quoted(range)
+        let style = text?.paragraph
         var parts: [(styles: String, text: String)] = []
-        for run in text.map({ runs(of: $0, inHeading: style?.isHeading == true) }) ?? quotedRuns(in: range) {
+        for run in text?.runs ?? [] {
             let flags = [("b", run.bold), ("i", run.italic), ("s", run.strikethrough), ("h", run.highlight != nil), ("l", run.link != nil)]
             let styles = flags.filter(\.1).map(\.0).joined()
             if parts.last?.styles == styles { parts[parts.count - 1].text += run.text } else { parts.append((styles, run.text)) }
         }
         let line = parts.map { $0.styles.isEmpty ? $0.text : "[\($0.styles)|\($0.text)]" }.joined()
-        let isChecked = (text?.attribute(.accessibilityListItemPrefix, at: 0, effectiveRange: nil) as? NSAttributedString)?
+        let isChecked = (described?.attribute(.accessibilityListItemPrefix, at: 0, effectiveRange: nil) as? NSAttributedString)?
             .string.hasSuffix(" completed") == true
         let name = style == .body ? "" : isChecked ? "checked: " : style.map { "\($0): " } ?? "?: "
         // Notes ends some paragraphs with a line break at the end of a note.
         return name + line.trimmingCharacters(in: .newlines)
     }
 
-    private func runs(of text: NSAttributedString, inHeading: Bool) -> [StyledRun] {
-        var runs: [StyledRun] = []
-        text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attributes, range, _ in
-            var run = StyledRun(text.attributedSubstring(from: range).string, attributes: attributes, inHeading: inHeading)
+    private func styled(_ described: NSAttributedString) -> StyledText {
+        let text = NSMutableAttributedString(attributedString: described)
+        described.enumerateAttribute(.accessibilityLink, in: NSRange(location: 0, length: described.length)) { link, range, _ in
             // Notes names an element that knows the address.
-            if attributes[.accessibilityLink] != nil { run.link = run.link ?? URL(string: "link:") }
-            runs.append(run)
+            if link != nil { text.addAttribute(.accessibilityLink, value: URL(string: "link:")!, range: range) }
         }
-        return runs
+        return StyledText(described: text)
     }
 
     /// Notes only gives away block quotes as RTF.
-    private func quotedRuns(in range: Range<Int>) -> [StyledRun] {
-        guard let data: Data = editor.value(kAXRTFForRangeParameterizedAttribute, for: range.axValue),
-              let text = NSAttributedString(rtf: data, documentAttributes: nil)
-        else { return [] }
-        var runs: [StyledRun] = []
-        text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attributes, range, _ in
-            var run = StyledRun(rtfAttributes: attributes) ?? StyledRun("")
-            run.text = text.attributedSubstring(from: range).string
-            runs.append(run)
-        }
-        return runs
+    private func quoted(_ range: Range<Int>) -> StyledText? {
+        let data: Data? = editor.value(kAXRTFForRangeParameterizedAttribute, for: range.axValue)
+        return data.flatMap { NSAttributedString(rtf: $0, documentAttributes: nil) }.flatMap(StyledText.init(quoted:))
     }
 
     // MARK: Finding things in Notes

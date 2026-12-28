@@ -79,7 +79,7 @@ final class SelectionToolbarController {
         guard dismissed == nil, !selection.isEmpty, let frame = frame(for: selection, in: editor) else { return hide() }
 
         let described = selection.prefix(Self.describedLength)
-        model.styles = SelectionStyles(of: editor.attributedText(in: described))
+        model.styles = editor.styledText(in: described).map(SelectionStyles.init(of:)) ?? SelectionStyles()
         panel.setFrame(frame, display: true)
         show()
     }

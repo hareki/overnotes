@@ -3,7 +3,16 @@ import Testing
 @testable import OvernotesCore
 
 /// Text with the attributes that Notes gives it through Accessibility.
-private func described(_ runs: (String, [NSAttributedString.Key: Any])...) -> NSAttributedString {
+private func described(_ runs: (String, [NSAttributedString.Key: Any])...) -> StyledText {
+    StyledText(described: attributed(runs))
+}
+
+/// Text in a block quote, with the attributes that its RTF has.
+private func quoted(_ runs: (String, [NSAttributedString.Key: Any])...) throws -> StyledText {
+    try #require(StyledText(quoted: attributed(runs)))
+}
+
+private func attributed(_ runs: [(String, [NSAttributedString.Key: Any])]) -> NSAttributedString {
     runs.reduce(into: NSMutableAttributedString()) {
         $0.append(NSAttributedString(string: $1.0, attributes: $1.1))
     }
@@ -34,9 +43,10 @@ private let boldItalic = ".AppleSystemUIFontEmphasizedItalic"
         #expect(SelectionStyles(of: described(("text", look(name, list: list)))).paragraph == expected)
     }
 
-    @Test func textWithoutADescriptionIsABlockQuote() {
-        #expect(SelectionStyles(of: nil).paragraph == .blockQuote)
-        #expect(SelectionStyles(of: nil).inline.isEmpty)
+    @Test func readsBlockQuotesFromTheirRTF() throws {
+        let styles = SelectionStyles(of: try quoted(("struck", [.strikethroughStyle: 1]), (" ", [:])))
+        #expect(styles.paragraph == .blockQuote)
+        #expect(styles.inline == [.strikethrough])
     }
 
     @Test func showsOnlyStylesThatAllOfTheTextHas() {
@@ -54,17 +64,16 @@ private let boldItalic = ".AppleSystemUIFontEmphasizedItalic"
     @Test func headingsAreBoldOnlyInItalics() {
         #expect(SelectionStyles(of: described(("a", look("Title", font: bold)))).inline.isEmpty)
         #expect(SelectionStyles(of: described(("a", look("Title", font: boldItalic)))).inline == [.bold, .italic])
+        // Every run goes by its own paragraph.
+        #expect(SelectionStyles(of: described(("a\n", look(font: bold)), ("b", look("Title", font: bold)))).inline.isEmpty)
     }
 }
 
 /// - Parameter source: ends with the typed character.
-func plan(
-    _ source: String, as text: NSAttributedString?,
-    uniformStyle: @escaping (Range<Int>) -> StyledRun? = { _ in StyledRun("") }
-) -> Conversion? {
+func plan(_ source: String, as text: StyledText) -> Conversion? {
     let prefix = String(source.dropLast())
     return MarkdownTrigger.completed(by: source.last!, after: prefix).flatMap {
-        Conversion($0, after: prefix, describedAs: text, uniformStyle: uniformStyle)
+        Conversion($0, after: prefix, describedAs: text)
     }
 }
 
@@ -74,12 +83,12 @@ func plan(
         #expect(plan(source, as: described((String(source.dropLast()), look("Fixed width")))) == nil)
     }
 
-    @Test func onlyDropsTheMarkerOfAStyleThatIsAlreadyThere() {
+    @Test func onlyDropsTheMarkerOfAStyleThatIsAlreadyThere() throws {
         let dropped: [Keystroke] = [.typed, .deleteBackward, .deleteBackward, .deleteBackward]
         let checklist = described(("[]", look(nil, list: "checklist item, completed")))
         #expect(plan("[] ", as: checklist)?.plan?.keystrokes == dropped)
         #expect(plan("[] ", as: described(("[]", look())))?.plan?.keystrokes == dropped + [.command(.checklist)])
-        #expect(plan("> ", as: nil)?.plan?.keystrokes == dropped.dropLast())
+        #expect(plan("> ", as: try quoted((">", [:])))?.plan?.keystrokes == dropped.dropLast())
         #expect(plan("> ", as: described((">", look())))?.plan?.keystrokes.last == .command(.body))
     }
 
@@ -124,24 +133,32 @@ func plan(
         #expect(plan("[a](b.dev/\u{FFFC})", as: described(("[a](b.dev/\u{FFFC}", look()))) == nil)
     }
 
-    @Test func keepsTheStyleOfQuotedText() {
-        var struck = StyledRun("")
-        struck.strikethrough = true
+    @Test func refusesADescriptionOfOtherText() {
+        #expect(plan("a **b**", as: described(("a **", look()))) == nil)
+        #expect(plan("a **b**", as: described(("a **c*", look()))) == nil)
+    }
+
+    @Test func keepsTheStyleOfQuotedText() throws {
+        let struck: [NSAttributedString.Key: Any] = [.strikethroughStyle: 1]
+        var b = StyledRun("b")
+        b.strikethrough = true
         // A quote in a single style, one with another style in front, and one with several.
-        #expect(plan("a **b**", as: nil) { _ in struck }?.swap != nil)
-        let pasted = plan("a **b**", as: nil) { $0 == 2..<6 ? struck : nil }
-        #expect(pasted?.paste?.content == [{ var run = struck; run.text = "b"; return run.adding(.bold) }()])
-        #expect(plan("a **b**", as: nil) { _ in nil } == nil)
+        #expect(plan("a **b**", as: try quoted(("a **b*", struck)))?.swap != nil)
+        #expect(plan("a **b**", as: try quoted(("a ", [:]), ("**b*", struck)))?.paste?.content == [b.adding(.bold)])
+        let several = try quoted(("**a ", [:]), ("b", struck), ("*", [:]))
+        #expect(plan("**a b**", as: several)?.paste?.content == [StyledRun("a ").adding(.bold), b.adding(.bold)])
     }
 
     @Test func readsTheStyleOfQuotedText() {
         let font = NSFontManager.shared.convert(.systemFont(ofSize: 15), toHaveTrait: [.boldFontMask, .italicFontMask])
-        let run = StyledRun(rtfAttributes: [
+        let run = StyledRun("", rtfAttributes: [
             .font: font, .strikethroughStyle: 1, .textHighlightStyle: NSAttributedString.TextHighlightStyle.default,
             .textHighlightColorScheme: NSAttributedString.TextHighlightColorScheme.blue,
         ])
         #expect(run?.bold == true && run?.italic == true && run?.strikethrough == true && run?.underline == false)
         #expect(run?.highlight == .blue)
-        #expect(StyledRun(rtfAttributes: [.textHighlightStyle: NSAttributedString.TextHighlightStyle.default]) == nil)
+        let unknown: [NSAttributedString.Key: Any] = [.textHighlightStyle: NSAttributedString.TextHighlightStyle.default]
+        #expect(StyledRun("", rtfAttributes: unknown) == nil)
+        #expect(StyledText(quoted: NSAttributedString(string: "a", attributes: unknown)) == nil)
     }
 }

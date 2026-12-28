@@ -57,6 +57,9 @@ let cases = [
     Case(typed: "**a *b* c** x", expected: "dashedList: [b|a ][bi|b][b| c] x", paragraph: "Dashed List"),
     Case(typed: "[ab](a.dev) x", expected: "numberedList: [l|ab] x", paragraph: "Numbered List"),
     Case(typed: "> [ab](a.dev) x", expected: "blockQuote: [l|ab] x"),
+    Case(typed: "> **a *b* c** x", expected: "blockQuote: [b|a ][bi|b][b| c] x"),
+    Case(typed: "> q ~~a *b* c~~ x", expected: "blockQuote: q [s|a ][is|b][s| c] x"),
+    Case(typed: "> q ~~a `b`~~ x", expected: "blockQuote: q [s|a ][sh|b] x"),
 ]
 
 /// Typed right after coming back to Notes. Strikethrough is dimmed in the search field, and
