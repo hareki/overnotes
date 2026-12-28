@@ -1,5 +1,6 @@
 import ApplicationServices
 import Carbon.HIToolbox
+import OvernotesAccessibility
 import OvernotesCore
 
 /// Finds commands in Notes' menu bar and runs them without opening a menu.

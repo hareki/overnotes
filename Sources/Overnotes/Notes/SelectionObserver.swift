@@ -1,4 +1,5 @@
 import ApplicationServices
+import OvernotesAccessibility
 
 /// Reports when the selection, the focus or a window changes in Notes. Text edits
 /// show up here too, since they move the caret.

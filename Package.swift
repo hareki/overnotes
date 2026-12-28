@@ -6,8 +6,10 @@ let package = Package(
     platforms: [.macOS("27.3")],
     targets: [
         .target(name: "OvernotesCore"),
-        .executableTarget(name: "Overnotes", dependencies: ["OvernotesCore"]),
+        .target(name: "OvernotesAccessibility"),
+        .executableTarget(name: "Overnotes", dependencies: ["OvernotesCore", "OvernotesAccessibility"]),
         .testTarget(name: "OvernotesCoreTests", dependencies: ["OvernotesCore"]),
-        .executableTarget(name: "LiveTest", dependencies: ["OvernotesCore"], path: "Tests/LiveTest"),
+        .executableTarget(
+            name: "LiveTest", dependencies: ["OvernotesCore", "OvernotesAccessibility"], path: "Tests/LiveTest"),
     ]
 )

@@ -1,5 +1,6 @@
 import ApplicationServices
 import Carbon.HIToolbox
+import OvernotesAccessibility
 import OvernotesCore
 
 /// Replaces Markdown with native formatting the moment its last character is typed.

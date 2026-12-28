@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import OvernotesAccessibility
 import OvernotesCore
 
 /// Everything Overnotes does inside Notes, for as long as one run of Notes lasts.

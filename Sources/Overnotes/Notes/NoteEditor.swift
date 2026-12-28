@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import OvernotesAccessibility
 import OvernotesCore
 
 /// The text area that shows a note.

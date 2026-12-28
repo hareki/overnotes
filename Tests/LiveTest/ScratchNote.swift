@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
+import OvernotesAccessibility
 import OvernotesCore
 
 /// Why a run cannot go on.
@@ -51,7 +52,7 @@ final class ScratchNote {
         if let known = try? String(contentsOf: Self.record, encoding: .utf8), show(known) {
             identifier = known
         } else {
-            menuItem("File", "New Note").map { _ = AXUIElementPerformAction($0, kAXPressAction as CFString) }
+            _ = menuItem("File", "New Note")?.press()
             Self.wait(1000)
             guard let created = Self.shownNote(in: application), Self.identifier(created) != previousNote,
                   created.value(kAXNumberOfCharactersAttribute) == 0
@@ -127,7 +128,7 @@ final class ScratchNote {
             Self.wait(30)
         }
         for item in ["Body", style] {
-            menuItem("Format", item).map { _ = AXUIElementPerformAction($0, kAXPressAction as CFString) }
+            _ = menuItem("Format", item)?.press()
             Self.wait(80)
         }
         if !tail.isEmpty {
@@ -243,7 +244,7 @@ final class ScratchNote {
             guard depth > 0, ![kAXOutlineRole, kAXTableRole, kAXListRole].contains(element.role) else { return nil }
             return element.children.lazy.compactMap { search($0, depth: depth - 1) }.first
         }
-        return application.value(kAXFocusedWindowAttribute).flatMap { search($0, depth: 6) }
+        return application.focusedWindow.flatMap { search($0, depth: 6) }
     }
 
     private static func identifier(_ editor: AXUIElement) -> String {
@@ -257,38 +258,4 @@ final class ScratchNote {
     }
 
     static func wait(_ milliseconds: Int) { usleep(UInt32(milliseconds) * 1000) }
-}
-
-extension AXUIElement {
-    fileprivate func value<Value>(_ attribute: String, as type: Value.Type = Value.self) -> Value? {
-        var value: CFTypeRef?
-        return AXUIElementCopyAttributeValue(self, attribute as CFString, &value) == .success ? value as? Value : nil
-    }
-
-    fileprivate func value<Value>(_ attribute: String, for parameter: CFTypeRef) -> Value? {
-        var value: CFTypeRef?
-        let result = AXUIElementCopyParameterizedAttributeValue(self, attribute as CFString, parameter, &value)
-        return result == .success ? value as? Value : nil
-    }
-
-    fileprivate func set(_ attribute: String, to value: CFTypeRef) {
-        AXUIElementSetAttributeValue(self, attribute as CFString, value)
-    }
-
-    fileprivate var children: [AXUIElement] { value(kAXChildrenAttribute) ?? [] }
-    fileprivate var role: String? { value(kAXRoleAttribute) }
-}
-
-extension AXValue {
-    fileprivate var range: Range<Int>? {
-        var range = CFRange()
-        return AXValueGetValue(self, .cfRange, &range) ? range.location..<range.location + range.length : nil
-    }
-}
-
-extension Range<Int> {
-    fileprivate var axValue: AXValue {
-        var range = CFRange(location: lowerBound, length: count)
-        return AXValueCreate(.cfRange, &range)!
-    }
 }
