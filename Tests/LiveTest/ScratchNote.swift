@@ -48,22 +48,31 @@ final class ScratchNote {
     }
 
     private func open() throws {
-        if let known = try? String(contentsOf: Self.record, encoding: .utf8), let shown = show(known) {
+        // One that was deleted or holds something else by now stays as it is.
+        if let known = try? String(contentsOf: Self.record, encoding: .utf8), let shown = show(known), Self.isUsable(shown) {
             editor = shown
         } else {
-            _ = application.menuItem(at: ["File", "New Note"])?.press()
-            Self.wait(1000)
-            guard let created = NoteEditor(shownIn: application), created.noteIdentifier != previousNote,
-                  created.length == 0
-            else { throw Interruption("could not create a note") }
-            try created.noteIdentifier.write(to: Self.record, atomically: true, encoding: .utf8)
-            editor = created
+            editor = try create()
         }
         editor.element.set(kAXFocusedAttribute, to: kCFBooleanTrue)
         Self.wait(200)
-        guard length == 0 || text.hasPrefix(Self.title.dropLast(2)) else { throw Interruption("the scratch note holds something else") }
         select(0..<length)
         insert(Self.title)
+    }
+
+    private static func isUsable(_ editor: NoteEditor) -> Bool {
+        let text: String? = editor.element.value(kAXValueAttribute)
+        return editor.length == 0 || text?.hasPrefix(title.dropLast(2)) == true
+    }
+
+    private func create() throws -> NoteEditor {
+        let shown = NoteEditor(shownIn: application)?.noteIdentifier
+        _ = application.menuItem(at: ["File", "New Note"])?.press()
+        Self.wait(1000)
+        guard let created = NoteEditor(shownIn: application), created.noteIdentifier != shown, created.length == 0
+        else { throw Interruption("could not create a note") }
+        try created.noteIdentifier.write(to: Self.record, atomically: true, encoding: .utf8)
+        return created
     }
 
     /// Goes back to the note that was open before, but only once no key press is left on its
