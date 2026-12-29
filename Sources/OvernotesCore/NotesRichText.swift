@@ -12,7 +12,7 @@ public struct StyledRun: Equatable, Sendable {
 
     public enum Highlight: UInt64, Sendable { case purple = 1, pink, orange, mint, blue }
 
-    public init(_ text: String) { self.text = text }
+    init(_ text: String) { self.text = text }
 }
 
 /// Encodes styled text the way Notes puts its own text on the pasteboard, so that

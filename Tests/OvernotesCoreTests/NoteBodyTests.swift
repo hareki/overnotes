@@ -53,9 +53,10 @@ import Testing
         #expect(body.paragraphs[9].isChecked)
         #expect(!body.paragraphs[10].isChecked)
         #expect(body.paragraphs[11].attachments == ["com.apple.notes.table"])
-        #expect(body.paragraphs[12].spans.first?.tint == .rgb(red: 1, green: 0, blue: 0))
+        #expect(body.paragraphs[12].spans.first?.tint == .init(red: 1, green: 0, blue: 0))
         #expect(body.paragraphs[12].spans.map(\.superscript) == [0, 1, 0])
-        #expect(body.paragraphs[12].spans.map(\.customFont) == [nil, nil, .init(name: "Menlo-Regular", size: 18)])
+        #expect(body.paragraphs[12].spans.map(\.fontName) == [nil, nil, "Menlo-Regular"])
+        #expect(body.paragraphs[12].spans.map(\.fontSize) == [nil, nil, 18])
     }
 
     @Test func headingsAreBoldUnlessTheTextSaysOtherwise() throws {
@@ -73,9 +74,8 @@ import Testing
         let body = try NoteBody([
             Run("a", .body, font: (".SFNS-Regular", 18)), Run("b", .body, font: ("Georgia", 0)), Run("c", .body),
         ])
-        #expect(body.paragraphs[0].spans.map(\.customFont) == [
-            .init(name: nil, size: 18), .init(name: "Georgia", size: nil), nil,
-        ])
+        #expect(body.paragraphs[0].spans.map(\.fontName) == [nil, "Georgia", nil])
+        #expect(body.paragraphs[0].spans.map(\.fontSize) == [18, nil, nil])
     }
 
     @Test func readsSuperscriptAndSubscript() throws {
@@ -134,9 +134,8 @@ import Testing
         ]
         let body = try NoteBody(runs, inlineTexts: ["tag": "#travel", "note": "Packing"])
         #expect(body.paragraphs.map(\.text) == ["Trip #travelPacking", ""])
-        #expect(body.paragraphs[0].spans.map(\.tint) == [nil, .accent, .accent])
         #expect(body.paragraphs[0].spans.map(\.run.bold) == [false, true, false])
-        #expect(body.paragraphs[0].spans.map(\.isNoteLink) == [false, false, true])
+        #expect(body.paragraphs[0].spans.map(\.reference) == [nil, .tag, .note])
         #expect(body.paragraphs.map(\.attachments) == [[], [NoteBody.divider]])
     }
 

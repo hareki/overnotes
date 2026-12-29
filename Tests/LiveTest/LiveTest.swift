@@ -77,7 +77,7 @@ struct LiveTest {
     /// infinity if that does not come or is not as expected.
     private func time(_ timing: Timing, length: Int) throws -> Double {
         let content = String(repeating: "lorem ipsum dolor sit amet ", count: length / 27 + 1).prefix(length - 1) + "x"
-        let start = try note.startParagraph("Body")
+        let start = try note.startParagraph(.body)
         note.insert(timing.opening + content)
         ScratchNote.wait(100)
         try note.type(String(timing.closing.dropLast()), every: 14)

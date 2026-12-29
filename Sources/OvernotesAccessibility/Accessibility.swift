@@ -15,7 +15,7 @@ extension AXUIElement {
         return value as? Value
     }
 
-    package func range(_ attribute: String) -> Range<Int>? {
+    func range(_ attribute: String) -> Range<Int>? {
         value(attribute, as: AXValue.self)?.range
     }
 
@@ -30,6 +30,8 @@ extension AXUIElement {
 
     package var children: [AXUIElement] { value(kAXChildrenAttribute) ?? [] }
     package var role: String? { value(kAXRoleAttribute) }
+    package var title: String? { value(kAXTitleAttribute) }
+    package var parent: AXUIElement? { value(kAXParentAttribute) }
     package var focusedWindow: AXUIElement? { value(kAXFocusedWindowAttribute) }
     package var frame: NSRect? { value("AXFrame", as: AXValue.self)?.rect }
     package var menuBar: AXUIElement? { value(kAXMenuBarAttribute) }
@@ -43,7 +45,7 @@ extension AXUIElement {
     /// The item that a path of titles leads to from the menu bar.
     package func menuItem(at path: [String]) -> AXUIElement? {
         path.reduce(menuBar) { parent, title in
-            parent?.menuItems.first { $0.value(kAXTitleAttribute) == title }
+            parent?.menuItems.first { $0.title == title }
         }
     }
 
@@ -69,7 +71,7 @@ extension AXUIElement {
         return nil
     }
 
-    package static func cast(_ value: Any) -> AXUIElement? {
+    static func cast(_ value: Any) -> AXUIElement? {
         let object = value as CFTypeRef
         guard CFGetTypeID(object) == AXUIElementGetTypeID() else { return nil }
         return (object as! AXUIElement)
@@ -77,7 +79,7 @@ extension AXUIElement {
 }
 
 extension AXValue {
-    package var range: Range<Int>? {
+    var range: Range<Int>? {
         var range = CFRange()
         guard AXValueGetValue(self, .cfRange, &range), range.location >= 0, range.length >= 0 else { return nil }
         return range.location..<range.location + range.length
@@ -85,7 +87,7 @@ extension AXValue {
 
     /// On screen, as AppKit measures it: from the bottom left of the main display.
     /// Accessibility measures from its top left.
-    package var rect: NSRect? {
+    var rect: NSRect? {
         var rect = NSRect.zero
         guard AXValueGetValue(self, .cgRect, &rect), !rect.isEmpty else { return nil }
         rect.origin.y = (NSScreen.screens.first?.frame.maxY ?? 0) - rect.maxY

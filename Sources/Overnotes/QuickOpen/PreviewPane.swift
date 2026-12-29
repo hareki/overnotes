@@ -52,10 +52,7 @@ struct PreviewPane: View {
         case .folder(let notes):
             title(destination)
             LazyVStack(spacing: 0) {
-                ForEach(notes) { note in
-                    Button { model.open(.note(note)) } label: { ResultRow(result: SearchResult(.note(note))) }
-                        .buttonStyle(.plain)
-                }
+                ForEach(notes) { ResultRow(model: model, result: SearchResult(.note($0))) }
             }
             .padding(.horizontal, -10)
         }

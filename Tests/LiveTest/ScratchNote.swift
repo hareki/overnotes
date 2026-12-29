@@ -114,7 +114,7 @@ final class ScratchNote {
     // MARK: Editing
 
     /// Starts over with an empty paragraph. Returns where it starts.
-    func startParagraph(_ style: String, tail: String = "") throws -> Int {
+    func startParagraph(_ style: NotesCommand, tail: String = "") throws -> Int {
         try check()
         let start = Self.title.utf16.count
         select(start..<length)
@@ -125,8 +125,8 @@ final class ScratchNote {
             select(position..<position)
             Self.wait(30)
         }
-        for item in ["Body", style] {
-            _ = application.menuItem(at: ["Format", item])?.press()
+        for command in [.body, style] {
+            _ = application.menuItem(at: command.menuPath)?.press()
             Self.wait(80)
         }
         if !tail.isEmpty {

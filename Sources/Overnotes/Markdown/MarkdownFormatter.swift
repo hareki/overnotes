@@ -25,7 +25,7 @@ final class MarkdownFormatter: @unchecked Sendable {
         application = AXUIElementCreateApplication(pid)
         self.formatMenu = formatMenu
         self.strikethrough = strikethrough
-        fontMenu = strikethrough.value(kAXParentAttribute)
+        fontMenu = strikethrough.parent
         self.shortcuts = shortcuts
         AXUIElementSetMessagingTimeout(application, Self.patience)
         for element in [formatMenu, strikethrough, fontMenu].compactMap(\.self) {

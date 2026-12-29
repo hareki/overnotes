@@ -21,12 +21,11 @@ public actor NoteStore {
 
     /// Everything Quick Open lists, or nil when nothing changed since the last call.
     public func changedLibrary() throws -> NoteLibrary? {
-        let database = try database()
         // Moves whenever Notes commits a change, and costs next to nothing to ask.
-        let version = try database.rows("PRAGMA data_version") { $0.integer(0) }.first
+        let version = try database().rows("PRAGMA data_version") { $0.integer(0) }.first
         guard version != loadedVersion else { return nil }
-        let folders = try folders(in: database)
-        let notes = try notes(in: database, folders: Dictionary(uniqueKeysWithValues: folders.map { ($0.id, $0) }))
+        let folders = try folders()
+        let notes = try notes(in: Dictionary(uniqueKeysWithValues: folders.map { ($0.id, $0) }))
         loadedVersion = version
         return NoteLibrary(folders: folders, notes: notes)
     }
@@ -36,9 +35,9 @@ public actor NoteStore {
         try Task.checkCancellation()
         let database = try database()
         let inlineTexts = try database.rows("""
-            SELECT ZIDENTIFIER, ZALTTEXT FROM ZICCLOUDSYNCINGOBJECT WHERE ZNOTE1 = ? AND ZALTTEXT IS NOT NULL
-            """, note.id) { ($0.text(0), $0.text(1)) }
-        let bodies = try database.rows("SELECT ZDATA FROM ZICNOTEDATA WHERE ZNOTE = ?", note.id) { $0.data(0) }
+            SELECT ZIDENTIFIER, ZALTTEXT FROM ZICCLOUDSYNCINGOBJECT WHERE ZNOTE1 = \(note.id) AND ZALTTEXT IS NOT NULL
+            """) { ($0.text(0), $0.text(1)) }
+        let bodies = try database.rows("SELECT ZDATA FROM ZICNOTEDATA WHERE ZNOTE = \(note.id)") { $0.data(0) }
         guard let body = bodies.first else { throw NoteBody.Unreadable() }
         return try NoteBody(compressed: body, inlineTexts: Dictionary(inlineTexts) { $1 })
     }
@@ -68,8 +67,8 @@ public actor NoteStore {
 
     /// Walks down from the accounts, which leaves out folders inside a deleted one.
     /// Folder type 1 is Recently Deleted, and 2 is a smart folder.
-    private func folders(in database: Database) throws -> [NoteFolder] {
-        try database.rows("""
+    private func folders() throws -> [NoteFolder] {
+        try database().rows("""
             WITH RECURSIVE
             candidate AS (
                 SELECT Z_PK AS id, ZIDENTIFIER AS identifier, IFNULL(ZTITLE2, '') AS name,
@@ -95,8 +94,8 @@ public actor NoteStore {
     }
 
     /// Notes outside `folders` are in Recently Deleted.
-    private func notes(in database: Database, folders: [NoteFolder.ID: NoteFolder]) throws -> [NoteSummary] {
-        try database.rows("""
+    private func notes(in folders: [NoteFolder.ID: NoteFolder]) throws -> [NoteSummary] {
+        try database().rows("""
             SELECT Z_PK, ZIDENTIFIER, IFNULL(NULLIF(ZTITLE1, ''), 'New Note'), ZSNIPPET, ZFOLDER,
                 MAX(IFNULL(ZMODIFICATIONDATE1, 0), IFNULL(ZLASTOPENEDDATE, 0)), ZISPASSWORDPROTECTED
             FROM (\(Self.shownNotes))
@@ -140,11 +139,16 @@ private final class Database {
 
     /// Runs the query to its end, because an unfinished one would keep Notes from
     /// tidying up its write-ahead log.
-    func rows<Value>(_ sql: String, _ key: (any Key)? = nil, _ read: (Row) -> Value) throws -> [Value] {
+    /// - Parameter key: What the query looks for, in place of its question mark.
+    func rows<Value>(_ sql: String, _ key: String? = nil, _ read: (Row) -> Value) throws -> [Value] {
         var statement: OpaquePointer?
         defer { sqlite3_finalize(statement) }
         guard sqlite3_prepare_v2(handle, sql, -1, &statement, nil) == SQLITE_OK, let statement else { throw failure }
-        key?.bind(to: statement)
+        if let key {
+            // Has SQLite make a copy, because the string is gone after this call.
+            let copies = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+            sqlite3_bind_text(statement, 1, key, -1, copies)
+        }
 
         var values: [Value] = []
         while true {
@@ -157,11 +161,6 @@ private final class Database {
     }
 
     private var failure: NoteStore.Failure { .unreadable(String(cString: sqlite3_errmsg(handle))) }
-
-    /// What a query looks for, in place of its question mark.
-    protocol Key {
-        func bind(to statement: OpaquePointer)
-    }
 
     struct Row {
         let statement: OpaquePointer
@@ -181,17 +180,5 @@ private final class Database {
                 Data(bytes: $0, count: Int(sqlite3_column_bytes(statement, column)))
             } ?? Data()
         }
-    }
-}
-
-extension Int64: Database.Key {
-    fileprivate func bind(to statement: OpaquePointer) { sqlite3_bind_int64(statement, 1, self) }
-}
-
-extension String: Database.Key {
-    fileprivate func bind(to statement: OpaquePointer) {
-        // Has SQLite make a copy, because the string is gone after this call.
-        let copies = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
-        sqlite3_bind_text(statement, 1, self, -1, copies)
     }
 }

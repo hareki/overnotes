@@ -29,8 +29,7 @@ public struct LaunchAgentPlist {
     public func install(at url: URL) throws {
         try FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try PropertyListSerialization.data(fromPropertyList: contents, format: .xml, options: 0)
-            .write(to: url, options: .atomic)
+        try contents.write(to: url)
     }
 
     /// Rewrites an outdated agent and returns whether it had to. Never creates one,

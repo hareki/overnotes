@@ -15,15 +15,14 @@ final class QuickOpenModel {
     private(set) var failure: NoteStore.Failure?
     let open: (NoteDestination) -> Void
 
-    private let store: NoteStore
+    private let store = NoteStore()
     private let openNote: String?
     @ObservationIgnored private var library: NoteLibrary?
     @ObservationIgnored private var following: Task<Void, Never>?
     @ObservationIgnored private var searching: Task<Void, Never>?
     @ObservationIgnored private var opensWhenListed = false
 
-    init(store: NoteStore, openNote: String?, open: @escaping (NoteDestination) -> Void) {
-        self.store = store
+    init(openNote: String?, open: @escaping (NoteDestination) -> Void) {
         self.openNote = openNote
         self.open = open
     }

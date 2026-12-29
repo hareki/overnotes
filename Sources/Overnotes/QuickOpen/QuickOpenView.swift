@@ -104,11 +104,8 @@ private struct ResultList: View {
         ScrollViewReader { scroll in
             ScrollView {
                 LazyVStack(spacing: 2) {
-                    ForEach(model.results) { result in
-                        Button { model.open(result.destination) } label: {
-                            ResultRow(result: result, isSelected: result.id == model.selection)
-                        }
-                        .buttonStyle(.plain)
+                    ForEach(model.results) {
+                        ResultRow(model: model, result: $0, isSelected: $0.id == model.selection)
                     }
                 }
             }
@@ -125,10 +122,16 @@ private struct ResultList: View {
 }
 
 struct ResultRow: View {
+    let model: QuickOpenModel
     let result: SearchResult
     var isSelected = false
 
     var body: some View {
+        Button { model.open(result.destination) } label: { label }
+            .buttonStyle(.plain)
+    }
+
+    private var label: some View {
         HStack(spacing: 8) {
             Image(systemName: symbol)
                 .foregroundStyle(.secondary)

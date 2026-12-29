@@ -25,7 +25,7 @@ struct NoteList {
     func select(_ step: ListStep) -> String? {
         let rows: [AXUIElement] = table.value(kAXRowsAttribute) ?? []
         let selected: [AXUIElement] = table.value(kAXSelectedRowsAttribute) ?? []
-        let start = selected.first.flatMap { row in rows.firstIndex { CFEqual($0, row) } }
+        let start = selected.first.flatMap(rows.firstIndex(of:))
         for position in step.positions(from: start, count: rows.count) {
             guard let note = Self.note(in: rows[position]) else { continue }
             guard table.set(kAXSelectedRowsAttribute, to: [rows[position]] as CFArray) else { return nil }
@@ -38,7 +38,7 @@ struct NoteList {
     /// Scrolls a row to the middle unless it is well in sight. A selection set from outside
     /// does not scroll the list, and a heading can float over the rows at its top.
     private func reveal(_ row: AXUIElement) {
-        guard let scrollArea: AXUIElement = table.value(kAXParentAttribute),
+        guard let scrollArea = table.parent,
               let scrollBar: AXUIElement = scrollArea.value(kAXVerticalScrollBarAttribute),
               let list = table.frame, let visible = scrollArea.frame, let row = row.frame,
               list.height > visible.height,

@@ -131,5 +131,5 @@ package struct NoteEditor {
     }
 
     /// The part of the screen that shows the note.
-    package var visibleFrame: NSRect? { element.value(kAXParentAttribute, as: AXUIElement.self)?.frame }
+    package var visibleFrame: NSRect? { element.parent?.frame }
 }

@@ -2,15 +2,15 @@ import Foundation
 
 /// How Notes orders the notes of a folder. Pinned notes always come first.
 public struct NoteOrder: Equatable, Sendable {
-    public enum Key: Int, Sendable {
+    enum Key: Int {
         case dateEdited = 1, dateCreated, title
     }
 
-    public let key: Key
+    let key: Key
     /// The oldest first, or titles from Z to A.
-    public let isReversed: Bool
+    let isReversed: Bool
 
-    public init(_ key: Key, isReversed: Bool = false) {
+    init(_ key: Key, isReversed: Bool = false) {
         self.key = key
         self.isReversed = isReversed
     }

@@ -31,9 +31,7 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
     ///   a while, which closing the panel can do without.
     func toggle(over screen: NSScreen?, openNote: @autoclosure () -> String?) {
         guard panel == nil else { return close() }
-        let model = QuickOpenModel(store: NoteStore(), openNote: openNote()) { [weak self] in
-            self?.open($0)
-        }
+        let model = QuickOpenModel(openNote: openNote()) { [weak self] in self?.open($0) }
         model.start()
         let panel = GlassPanel(
             takesKeyFocus: true, stretch: .sheet, margin: 75, preferences: preferences,

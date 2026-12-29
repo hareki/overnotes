@@ -13,41 +13,37 @@ public struct NoteBody: Equatable, Sendable {
         }
         public enum Alignment: UInt64, Sendable { case natural, center, right, justified }
 
-        public var style = Style.body
-        public var alignment = Alignment.natural
-        public var indent = 0
+        public let style: Style
+        public let alignment: Alignment
+        public let indent: Int
         /// How many block quotes the paragraph is in.
-        public var quoteLevel = 0
-        public var isChecked = false
+        public let quoteLevel: Int
+        public let isChecked: Bool
         /// The number a numbered list shows in front of this paragraph.
-        public var number: Int?
-        public var spans: [Span] = []
+        public let number: Int?
+        public fileprivate(set) var spans: [Span] = []
         /// The type identifiers of images, tables, drawings and other files.
-        public var attachments: [String] = []
+        public fileprivate(set) var attachments: [String] = []
     }
 
     public struct Span: Equatable, Sendable {
-        public enum Tint: Equatable, Sendable {
-            case rgb(red: Double, green: Double, blue: Double)
-            /// Hashtags, mentions and links to other notes.
-            case accent
-        }
+        /// A color picked by hand.
+        public struct Tint: Equatable, Sendable { public let red, green, blue: Double }
 
-        /// A font picked by hand. What is nil comes from the style of the paragraph.
-        public struct CustomFont: Equatable, Sendable {
-            public var name: String?
-            public var size: Double?
-        }
+        /// Hashtags and mentions, or links to other notes. Notes keeps them as attachments.
+        public enum Reference: Sendable { case tag, note }
 
         public var run: StyledRun
         public var tint: Tint?
-        public var customFont: CustomFont?
+        /// A font picked by hand. What is nil comes from the style of the paragraph.
+        public var fontName: String?
+        public var fontSize: Double?
         /// 1 for superscript, -1 for subscript, and further from 0 for one inside another.
         public var superscript = 0
-        public var isNoteLink = false
+        public var reference: Reference?
     }
 
-    public struct Unreadable: Error {}
+    struct Unreadable: Error {}
 
     /// The attachment type of a horizontal line.
     public static let divider = inlineTypes + "dividerline"
@@ -60,17 +56,18 @@ public struct NoteBody: Equatable, Sendable {
 
     /// - Parameter inlineTexts: What to show for hashtags, mentions and links to
     ///   other notes, by attachment identifier.
-    public init(compressed data: Data, inlineTexts: [String: String] = [:]) throws {
+    init(compressed data: Data, inlineTexts: [String: String] = [:]) throws {
         let document = try ProtobufMessage(Self.inflate(data)[...])
         guard let string = try document.message(2)?.message(3), let text = string.string(2)?.utf16
         else { throw Unreadable() }
 
         var list = ListCounter()
         var line: [(text: String, run: ProtobufMessage)] = []
-        func paragraph(styledBy run: ProtobufMessage) throws -> Paragraph {
+        func endLine(styledBy run: ProtobufMessage) throws {
             var paragraph = try Paragraph(run.message(2), in: &list)
             for (text, run) in line { try paragraph.append(text, from: run, inlineTexts: inlineTexts) }
-            return paragraph
+            append(paragraph)
+            line = []
         }
 
         var start = text.startIndex
@@ -83,16 +80,13 @@ public struct NoteBody: Equatable, Sendable {
             for (index, piece) in pieces.enumerated() {
                 // Merging edits from two devices can leave a line with several paragraph styles.
                 // Notes goes by the one of the line break.
-                if index > 0 {
-                    append(try paragraph(styledBy: run))
-                    line = []
-                }
+                if index > 0 { try endLine(styledBy: run) }
                 if !piece.isEmpty { line.append((String(decoding: piece, as: UTF16.self), run)) }
             }
             start = end
         }
         // The last line has no line break, and Notes goes by its first run.
-        if let first = line.first { append(try paragraph(styledBy: first.run)) }
+        if let first = line.first { try endLine(styledBy: first.run) }
     }
 
     private mutating func append(_ paragraph: Paragraph) {
@@ -135,8 +129,7 @@ extension NoteBody.Paragraph {
         let type = attachment.string(2) ?? ""
         if let text = attachment.string(1).flatMap({ inlineTexts[$0] }) {
             var span = try NoteBody.Span(text, styledBy: run, in: style)
-            span.tint = .accent
-            span.isNoteLink = type == NoteBody.noteLink
+            span.reference = type == NoteBody.noteLink ? .note : .tag
             spans.append(span)
         } else if type == NoteBody.divider || !type.hasPrefix(NoteBody.inlineTypes) {
             attachments.append(type)
@@ -149,28 +142,23 @@ extension NoteBody.Span {
         _ text: String, styledBy message: ProtobufMessage, in style: NoteBody.Paragraph.Style
     ) throws {
         run = StyledRun(text)
-        customFont = try message.message(3).map(CustomFont.init)
+        let font = try message.message(3)
+        // Names of system fonts start with a dot, and a size of 0 stands for none.
+        fontName = font?.string(1).flatMap { $0.isEmpty || $0.hasPrefix(".") ? nil : $0 }
+        fontSize = font?.float(2).flatMap { $0 > 0 ? $0 : nil }
         // Titles and headings are bold unless the text says otherwise or has its own font.
-        let isBoldByDefault = customFont == nil && style.isHeading
+        let isBoldByDefault = font == nil && style.isHeading
         let emphasis = message.integer(5) ?? (isBoldByDefault ? 1 : 0)
         run.bold = emphasis & 1 != 0
         run.italic = emphasis & 2 != 0
         run.underline = message.integer(6) ?? 0 != 0
         run.strikethrough = message.integer(7) ?? 0 != 0
-        superscript = message.integer(8).flatMap { Int(exactly: Int64(bitPattern: $0)) } ?? 0
+        superscript = Int(Int64(bitPattern: message.integer(8) ?? 0))
         run.link = message.string(9).flatMap(URL.init(string:))
         run.highlight = message.integer(14).flatMap(StyledRun.Highlight.init)
         tint = try message.message(10).map {
-            .rgb(red: $0.float(1) ?? 0, green: $0.float(2) ?? 0, blue: $0.float(3) ?? 0)
+            Tint(red: $0.float(1) ?? 0, green: $0.float(2) ?? 0, blue: $0.float(3) ?? 0)
         }
-    }
-}
-
-extension NoteBody.Span.CustomFont {
-    /// Names of system fonts start with a dot, and a size of 0 stands for none.
-    fileprivate init(_ message: ProtobufMessage) {
-        name = message.string(1).flatMap { $0.isEmpty || $0.hasPrefix(".") ? nil : $0 }
-        size = message.float(2).flatMap { $0 > 0 ? $0 : nil }
     }
 }
 

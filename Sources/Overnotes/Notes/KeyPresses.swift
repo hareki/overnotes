@@ -27,7 +27,6 @@ extension Shortcut {
         let flags: [(Int, CGEventFlags)] = [
             (cmdKey, .maskCommand), (shiftKey, .maskShift), (optionKey, .maskAlternate), (controlKey, .maskControl),
         ]
-        return CGEvent.keyPress(
-            Int(keyCode), flags.filter { Int(modifiers) & $0.0 != 0 }.reduce(into: []) { $0.insert($1.1) })
+        return CGEvent.keyPress(Int(keyCode), CGEventFlags(flags.filter { Int(modifiers) & $0.0 != 0 }.map(\.1)))
     }
 }

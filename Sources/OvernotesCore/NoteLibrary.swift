@@ -2,7 +2,7 @@ import Foundation
 
 public struct NoteFolder: Identifiable, Equatable, Sendable {
     public let id: Int64
-    public let identifier: String
+    let identifier: String
     public let name: String
     /// The account and the folders around this one, outermost first.
     public let location: [String]
@@ -15,7 +15,7 @@ public struct NoteSummary: Identifiable, Equatable, Sendable {
     /// The UUID that links to the note carry.
     public let identifier: String
     public let title: String
-    public let snippet: String
+    let snippet: String
     public let folder: NoteFolder
     /// When the note was last opened or changed, whichever came later.
     public let lastUsed: Date
@@ -75,14 +75,14 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
 
 /// The notes and folders a person can see in Notes.
 public struct NoteLibrary: Equatable, Sendable {
-    public let folders: [NoteFolder]
+    let folders: [NoteFolder]
     /// Last used first.
-    public let notes: [NoteSummary]
+    let notes: [NoteSummary]
 
     /// More than anyone scrolls through before typing another letter.
     static let resultLimit = 100
 
-    public init(folders: [NoteFolder] = [], notes: [NoteSummary]) {
+    init(folders: [NoteFolder] = [], notes: [NoteSummary]) {
         self.folders = folders
         self.notes = notes.sorted { $0.lastUsed > $1.lastUsed }
     }

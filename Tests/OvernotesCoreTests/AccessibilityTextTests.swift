@@ -141,8 +141,7 @@ func plan(_ source: String, as text: StyledText) -> Conversion? {
 
     @Test func keepsTheStyleOfQuotedText() throws {
         let struck: [NSAttributedString.Key: Any] = [.strikethroughStyle: 1]
-        var b = StyledRun("b")
-        b.strikethrough = true
+        let b = StyledRun("b").adding(.strikethrough)
         // A quote in a single style, one with another style in front, and one with several.
         #expect(plan("a **b**", as: try quoted(("a **b*", struck)))?.swap != nil)
         #expect(plan("a **b**", as: try quoted(("a ", [:]), ("**b*", struck)))?.paste?.content == [b.adding(.bold)])

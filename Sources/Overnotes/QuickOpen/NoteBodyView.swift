@@ -43,9 +43,10 @@ private struct ParagraphView: View {
     }
 
     @ViewBuilder private var text: some View {
+        let spans = paragraph.spans.map { $0.text(in: paragraph.style) }
         // An empty paragraph is as tall as one with text.
-        let text = (paragraph.spans.isEmpty ? Text(" ") : paragraph.text)
-            .font(Font(NSFont.inNotes(for: paragraph.style)))
+        let text = (spans.isEmpty ? Text(" ") : Text(joining: spans[...]))
+            .font(.inNotes(for: paragraph.style))
             .lineSpacing(spacing.lines)
             .multilineTextAlignment(alignment.text)
             .backgroundPreferenceValue(Text.LayoutKey.self) { layouts in
@@ -80,7 +81,7 @@ private struct ParagraphView: View {
         case .numbered:
             // The number takes the size of the text, but not its font.
             Text("\(paragraph.number ?? 1).")
-                .font(.system(size: paragraph.spans.first?.customFont?.size ?? paragraph.style.fontSize))
+                .font(.system(size: paragraph.spans.first?.fontSize ?? paragraph.style.fontSize))
                 .monospacedDigit()
                 .fixedSize()
                 .padding(.trailing, 3)
@@ -127,9 +128,7 @@ private struct ParagraphView: View {
 }
 
 /// Marks text as highlighted for `HighlightShapes`.
-private struct HighlightAttribute: TextAttribute {
-    let highlight: StyledRun.Highlight
-}
+extension StyledRun.Highlight: TextAttribute {}
 
 /// One rounded shape for each line of a highlight, also where its text changes style. It goes
 /// behind the text, because a `TextRenderer` loses the underline of superscript.
@@ -149,7 +148,7 @@ private struct HighlightShapes: View {
         var shapes: [(highlight: StyledRun.Highlight, bounds: CGRect)] = []
         var previous: StyledRun.Highlight?
         for run in line {
-            let highlight = run[HighlightAttribute.self]?.highlight
+            let highlight = run[StyledRun.Highlight.self]
             let bounds = run.typographicBounds.rect
             if let highlight {
                 if highlight == previous {
@@ -182,39 +181,36 @@ private struct AttachmentView: View {
     }
 
     private var description: (name: String, symbol: String) {
-        switch type {
-        case "com.apple.notes.table": return ("Table", "tablecells")
-        case "com.apple.notes.gallery", "com.apple.paper.doc.scan": return ("Scan", "document.viewfinder")
-        case "com.apple.paper", "com.apple.drawing", "com.apple.drawing.2": return ("Drawing", "scribble")
-        default: break
+        let contentType = UTType(type)
+        func conforms(to other: UTType) -> Bool { contentType?.conforms(to: other) == true }
+        return switch type {
+        case "com.apple.notes.table": ("Table", "tablecells")
+        case "com.apple.notes.gallery", "com.apple.paper.doc.scan": ("Scan", "document.viewfinder")
+        case "com.apple.paper", "com.apple.drawing", "com.apple.drawing.2": ("Drawing", "scribble")
+        case _ where conforms(to: .image): ("Image", "photo")
+        case _ where conforms(to: .movie): ("Video", "video")
+        case _ where conforms(to: .audio): ("Audio", "waveform")
+        case _ where conforms(to: .pdf): ("PDF", "text.document")
+        case _ where conforms(to: .url): ("Link", "link")
+        default: ("Attachment", "paperclip")
         }
-        let type = UTType(type)
-        let known: [(UTType, String, String)] = [
-            (.image, "Image", "photo"), (.movie, "Video", "video"), (.audio, "Audio", "waveform"),
-            (.pdf, "PDF", "text.document"), (.url, "Link", "link"),
-        ]
-        guard let (_, name, symbol) = known.first(where: { type?.conforms(to: $0.0) == true })
-        else { return ("Attachment", "paperclip") }
-        return (name, symbol)
     }
 }
 
 extension Font {
-    static let noteTitle = Font(NSFont.inNotes(for: .title, traits: .bold))
-}
+    static let noteTitle = inNotes(for: .title, traits: .bold)
 
-extension NSFont {
     /// The font that Notes gives a style. A size or a name picked by hand takes its place,
     /// unless this Mac does not have the font.
     fileprivate static func inNotes(
         for style: NoteBody.Paragraph.Style, size: CGFloat? = nil, name: String? = nil,
         traits: NSFontDescriptor.SymbolicTraits = []
-    ) -> NSFont {
+    ) -> Font {
         let size = size ?? style.fontSize
         let font = name.flatMap { NSFont(name: $0, size: size) }
             ?? (style == .monostyled ? .monospacedSystemFont(ofSize: size, weight: .regular) : singleStoreyA(size: size))
-        let descriptor = font.fontDescriptor
-        return NSFont(descriptor: descriptor.withSymbolicTraits(descriptor.symbolicTraits.union(traits)), size: size) ?? font
+        let traits = font.fontDescriptor.symbolicTraits.union(traits)
+        return Font(NSFont(descriptor: font.fontDescriptor.withSymbolicTraits(traits), size: size) ?? font)
     }
 
     /// The system font with the simpler shape of the letter a.
@@ -239,18 +235,6 @@ extension NoteBody.Paragraph.Style {
     }
 }
 
-extension NoteBody.Paragraph {
-    fileprivate var text: Text {
-        let parts = spans.map { span in
-            var text = Text(span.attributedText(in: style))
-            // Notes puts its icon in front of the title of another note.
-            if span.isNoteLink { text = Text("\(span.noteIcon(in: style))\(text)") }
-            return span.run.highlight.map { text.customAttribute(HighlightAttribute(highlight: $0)) } ?? text
-        }
-        return Text(joining: parts[...])
-    }
-}
-
 extension Text {
     /// Joins halves, because a single interpolation of very many texts comes out empty.
     fileprivate init(joining parts: ArraySlice<Text>) {
@@ -264,19 +248,22 @@ extension Text {
 }
 
 extension NoteBody.Span {
-    fileprivate func attributedText(in style: NoteBody.Paragraph.Style) -> AttributedString {
-        var text = AttributedString(run.text)
-        text.font = font(in: style)
-        if superscript != 0 { text.baselineOffset = CGFloat(superscript) * size(in: style) * 0.4 }
-        if run.underline || run.link != nil || isNoteLink { text.underlineStyle = .single }
-        if run.strikethrough { text.strikethroughStyle = .single }
-        text.link = run.link
-        text.foregroundColor = color
-        return text
-    }
+    fileprivate func text(in style: NoteBody.Paragraph.Style) -> Text {
+        let font = font(in: style)
+        var attributed = AttributedString(run.text)
+        attributed.font = font
+        if superscript != 0 { attributed.baselineOffset = CGFloat(superscript) * size(in: style) * 0.4 }
+        if run.underline || run.link != nil || reference == .note { attributed.underlineStyle = .single }
+        if run.strikethrough { attributed.strikethroughStyle = .single }
+        attributed.link = run.link
+        attributed.foregroundColor = color
 
-    fileprivate func noteIcon(in style: NoteBody.Paragraph.Style) -> Text {
-        Text("\(Image(systemName: "note.text")) ").font(font(in: style)).foregroundStyle(color ?? .accentColor)
+        var text = Text(attributed)
+        // Notes puts its icon in front of the title of another note.
+        if reference == .note {
+            text = Text("\(Image(systemName: "note.text")) \(text)").font(font).foregroundStyle(color ?? .accentColor)
+        }
+        return run.highlight.map { text.customAttribute($0) } ?? text
     }
 
     private func font(in style: NoteBody.Paragraph.Style) -> Font {
@@ -284,15 +271,15 @@ extension NoteBody.Span {
         if run.bold { traits.insert(.bold) }
         if run.italic { traits.insert(.italic) }
         let scale = superscript == 0 ? 1 : 0.83
-        return Font(NSFont.inNotes(for: style, size: size(in: style) * scale, name: customFont?.name, traits: traits))
+        return .inNotes(for: style, size: size(in: style) * scale, name: fontName, traits: traits)
     }
 
-    private func size(in style: NoteBody.Paragraph.Style) -> CGFloat { customFont?.size ?? style.fontSize }
+    private func size(in style: NoteBody.Paragraph.Style) -> CGFloat { fontSize ?? style.fontSize }
 
     /// The color of a highlight wins over that of a link, and both win over one picked by hand.
     private var color: Color? {
         if let highlight = run.highlight { return highlight.color }
-        return run.link == nil ? tint?.color : .accentColor
+        return run.link == nil && reference == nil ? tint?.color : .accentColor
     }
 }
 
@@ -300,12 +287,8 @@ extension NoteBody.Span.Tint {
     /// Leaves out grays. They mostly come from text pasted out of a light window
     /// and would be hard to read in a dark one.
     fileprivate var color: Color? {
-        switch self {
-        case .accent: return .accentColor
-        case .rgb(let red, let green, let blue):
-            guard max(red, green, blue) - min(red, green, blue) > 0.1 else { return nil }
-            return Color(red: red, green: green, blue: blue)
-        }
+        guard max(red, green, blue) - min(red, green, blue) > 0.1 else { return nil }
+        return Color(red: red, green: green, blue: blue)
     }
 }
 

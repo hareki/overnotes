@@ -1,3 +1,5 @@
+import OvernotesCore
+
 /// Markdown to type into Notes, and what has to become of it.
 ///
 /// Styled text is written as `[styles|text]`, with b, i, s, h and l for bold, italic,
@@ -5,8 +7,8 @@
 struct Case {
     let typed: String
     let expected: String
-    /// The Format menu item for the paragraph to type in.
-    var paragraph = "Body"
+    /// The command in the Format menu for the paragraph to type in.
+    var paragraph = NotesCommand.body
     /// Text that is there already, behind the caret.
     var tail = ""
     /// The text after a single Undo, if that is to be checked.
@@ -42,8 +44,8 @@ let cases = [
     Case(typed: "### S", expected: "subheading: S"),
     Case(typed: "[] todo ~~b~~", expected: "checklist: todo [s|b]"),
     Case(typed: "[x] done", expected: "checked: done"),
-    Case(typed: "[ab](a.dev)", expected: "checklist: [l|ab]", paragraph: "Checklist"),
-    Case(typed: "a **b *c* d**", expected: "dashedList: a [b|b ][bi|c][b| d]", paragraph: "Dashed List"),
+    Case(typed: "[ab](a.dev)", expected: "checklist: [l|ab]", paragraph: .checklist),
+    Case(typed: "a **b *c* d**", expected: "dashedList: a [b|b ][bi|c][b| d]", paragraph: .dashedList),
     Case(typed: "> q ~~b~~ **c** x", expected: "blockQuote: q [s|b] [b|c] x"),
     Case(typed: "``` m ~~b~~", expected: "monostyled: m ~~b~~"),
 
@@ -52,10 +54,10 @@ let cases = [
     Case(typed: "## **a *b* c** x", expected: "heading: a [bi|b] c x"),
     Case(typed: "### ~~a *b*~~ x", expected: "subheading: [s|a ][bis|b] x"),
     Case(typed: "## `a *b* c` x", expected: "heading: [h|a ][bih|b][h| c] x"),
-    Case(typed: "[ab](a.dev)", expected: "heading: [l|ab] tail", paragraph: "Heading", tail: " tail", undone: "[ab](a.dev tail"),
-    Case(typed: "[ab](a.dev) x", expected: "bulletedList: [l|ab] x", paragraph: "Bulleted List"),
-    Case(typed: "**a *b* c** x", expected: "dashedList: [b|a ][bi|b][b| c] x", paragraph: "Dashed List"),
-    Case(typed: "[ab](a.dev) x", expected: "numberedList: [l|ab] x", paragraph: "Numbered List"),
+    Case(typed: "[ab](a.dev)", expected: "heading: [l|ab] tail", paragraph: .heading, tail: " tail", undone: "[ab](a.dev tail"),
+    Case(typed: "[ab](a.dev) x", expected: "bulletedList: [l|ab] x", paragraph: .bulletedList),
+    Case(typed: "**a *b* c** x", expected: "dashedList: [b|a ][bi|b][b| c] x", paragraph: .dashedList),
+    Case(typed: "[ab](a.dev) x", expected: "numberedList: [l|ab] x", paragraph: .numberedList),
     Case(typed: "> [ab](a.dev) x", expected: "blockQuote: [l|ab] x"),
     Case(typed: "> **a *b* c** x", expected: "blockQuote: [b|a ][bi|b][b| c] x"),
     Case(typed: "> q ~~a *b* c~~ x", expected: "blockQuote: q [s|a ][is|b][s| c] x"),

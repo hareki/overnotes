@@ -49,7 +49,7 @@ final class NotesMenu {
             for item in parent.menuItems where titles.count < shortcuts.count {
                 let path = path + [item]
                 if let shortcut = Shortcut(of: item, on: layout), shortcuts.contains(shortcut), titles[shortcut] == nil {
-                    titles[shortcut] = path.dropFirst().map { $0.value(kAXTitleAttribute) ?? "" }.joined(separator: " > ")
+                    titles[shortcut] = path.dropFirst().map { $0.title ?? "" }.joined(separator: " > ")
                 }
                 search(item, path: path)
             }
@@ -62,7 +62,7 @@ final class NotesMenu {
     /// Notes does not answer.
     var defaultNoteOrder: NoteOrder? {
         application.menuItem(at: ["View", "Sort By"])?.menuItems
-            .compactMap { $0.value(kAXTitleAttribute).flatMap(NoteOrder.init(defaultMenuItem:)) }.first
+            .compactMap { $0.title.flatMap(NoteOrder.init(defaultMenuItem:)) }.first
     }
 
     /// An element of its own, so that a timeout set on it stays out of `perform`.
@@ -85,9 +85,7 @@ final class NotesMenu {
     }
 
     private static func entries(of parent: AXUIElement) -> [String: AXUIElement] {
-        Dictionary(parent.menuItems.compactMap { entry in
-            entry.value(kAXTitleAttribute, as: String.self).map { ($0, entry) }
-        }) { first, _ in first }
+        Dictionary(parent.menuItems.compactMap { entry in entry.title.map { ($0, entry) } }) { first, _ in first }
     }
 }
 
@@ -108,27 +106,4 @@ extension Shortcut {
 extension NotesCommand {
     /// What the menu item says, without the dots that announce a dialog.
     var name: String { menuPath.last!.replacing("…", with: "") }
-
-    fileprivate var menuPath: [String] {
-        switch self {
-        case .title: ["Format", "Title"]
-        case .heading: ["Format", "Heading"]
-        case .subheading: ["Format", "Subheading"]
-        case .body: ["Format", "Body"]
-        case .monostyled: ["Format", "Monostyled"]
-        case .bulletedList: ["Format", "Bulleted List"]
-        case .dashedList: ["Format", "Dashed List"]
-        case .numberedList: ["Format", "Numbered List"]
-        case .blockQuote: ["Format", "Block Quote"]
-        case .checklist: ["Format", "Checklist"]
-        case .bold: ["Format", "Font", "Bold"]
-        case .italic: ["Format", "Font", "Italic"]
-        case .underline: ["Format", "Font", "Underline"]
-        case .strikethrough: ["Format", "Font", "Strikethrough"]
-        case .highlight: ["Format", "Font", "Highlight"]
-        case .addLink: ["Edit", "Add Link…"]
-        case .paste: ["Edit", "Paste"]
-        case .showWritingTools: ["Edit", "Writing Tools", "Show Writing Tools"]
-        }
-    }
 }

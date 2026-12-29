@@ -65,9 +65,9 @@ struct SettingsView: View {
         .onChange(of: preferences.shortcuts, initial: true, findReplacedCommands)
         .onChange(of: access.isAllowed, findReplacedCommands)
         // Notes may have been opened since, or its shortcuts changed in System Settings.
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) {
-            // Quick Open becomes key too, and should not have to wait for this.
-            if !($0.object is GlassPanel) { findReplacedCommands() }
+        // Quick Open does not activate Overnotes, so it does not have to wait for this.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            findReplacedCommands()
         }
     }
 
