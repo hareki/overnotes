@@ -7,9 +7,6 @@ final class SelectionToolbarModel {
 }
 
 struct SelectionToolbar: View {
-    /// Room for the shadow that glass draws around itself, and for the panel to stretch it.
-    static let margin: CGFloat = 44
-
     let model: SelectionToolbarModel
     let perform: (NotesCommand) -> Void
 
@@ -29,19 +26,17 @@ struct SelectionToolbar: View {
         .padding(.horizontal, 4)
         .frame(height: 36)
         .glassEffect(.regular, in: .capsule)
-        .padding(Self.margin)
         .fixedSize()
     }
 
     private func button(_ command: NotesCommand, _ symbol: String) -> some View {
-        Button { perform(command) } label: { Image(systemName: symbol) }
+        Button(command.name, systemImage: symbol) { perform(command) }
             .buttonStyle(ToolbarButtonStyle(isOn: isOn(command)))
             .help(command.name)
-            .accessibilityLabel(command.name)
     }
 
     private var paragraphStyleMenu: some View {
-        Menu {
+        Menu("Paragraph Style", systemImage: "textformat.alt") {
             ForEach(Self.paragraphStyles, id: \.self) { group in
                 Section {
                     ForEach(group, id: \.self) { command in
@@ -52,14 +47,11 @@ struct SelectionToolbar: View {
                     }
                 }
             }
-        } label: {
-            Image(systemName: "textformat.alt")
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
         .buttonStyle(ToolbarButtonStyle(isOn: false))
         .help("Paragraph Style")
-        .accessibilityLabel("Paragraph Style")
     }
 
     private func isOn(_ command: NotesCommand) -> Bool {
@@ -79,6 +71,7 @@ private struct ToolbarButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .labelStyle(.iconOnly)
             .font(.system(size: 15, weight: .medium))
             .foregroundStyle(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
             .frame(width: 34, height: 28)

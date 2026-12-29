@@ -54,8 +54,7 @@ public actor NoteStore {
             """, note) { row in
             let note = FolderContents.Note(
                 identifier: row.text(0), title: row.text(1),
-                created: Date(timeIntervalSinceReferenceDate: row.double(2)),
-                edited: Date(timeIntervalSinceReferenceDate: row.double(3)), isPinned: row.integer(4) != 0)
+                created: row.date(2), edited: row.date(3), isPinned: row.integer(4) != 0)
             return (note, NoteOrder(databaseValue: row.integer(5)))
         }
         return FolderContents(notes: rows.map(\.0), order: rows.first?.1)
@@ -105,8 +104,7 @@ public actor NoteStore {
             folders[row.integer(4)].map { folder in
                 NoteSummary(
                     id: row.integer(0), identifier: row.text(1), title: row.text(2), snippet: row.text(3),
-                    folder: folder, lastUsed: Date(timeIntervalSinceReferenceDate: row.double(5)),
-                    isLocked: row.integer(6) != 0)
+                    folder: folder, lastUsed: row.date(5), isLocked: row.integer(6) != 0)
             }
         }.compactMap(\.self)
     }
@@ -169,7 +167,10 @@ private final class Database {
         let statement: OpaquePointer
 
         func integer(_ column: Int32) -> Int64 { sqlite3_column_int64(statement, column) }
-        func double(_ column: Int32) -> Double { sqlite3_column_double(statement, column) }
+
+        func date(_ column: Int32) -> Date {
+            Date(timeIntervalSinceReferenceDate: sqlite3_column_double(statement, column))
+        }
 
         func text(_ column: Int32) -> String {
             sqlite3_column_text(statement, column).map { String(cString: $0) } ?? ""

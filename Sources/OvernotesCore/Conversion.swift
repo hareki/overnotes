@@ -56,46 +56,29 @@ public enum Conversion: Equatable, Sendable {
             self = .keys(KeyPlan(checkedItemInPlaceOf: prefix))
 
         case .inline(let inline, let source, let range):
-            let content = text.runs(in: range)
+            let content = text.runs(in: range), plainContent = prefix.substring(utf16: range)
             // The styles are found by their place in the text, which has to be the same for that.
-            guard content.map(\.text).joined() == prefix.substring(utf16: range) else { return nil }
+            guard content.map(\.text).joined() == plainContent else { return nil }
+            let markdown = prefix.substring(utf16: source)
+            // Forward Delete has to take in the last character, and attachments, mentions and
+            // tags would be lost.
+            guard let last = markdown.last, last.takesOneKeyPress, !markdown.contains("\u{FFFC}") else { return nil }
+
+            // Headings are bold by themselves.
+            let heading = style.flatMap(NotesRichText.Paragraph.init(heading:)), inHeading = heading != nil
+            let isNew = content.contains { $0.lacks(inline, inHeading: inHeading) }
             // In front of the source, the caret takes on the style of the character before.
             let surroundings = max(source.lowerBound - 1, 0)..<source.upperBound
-            let markdown = text.runs(in: source)
-            self.init(
-                inline, over: source, in: prefix, heading: style.flatMap(NotesRichText.Paragraph.init(heading:)),
-                content: content, caretMatchesContent: text.runs(in: surroundings).haveOneStyle,
-                endsAsItBegins: [markdown.first, markdown.last].compactMap(\.self).haveOneStyle)
+            if text.runs(in: surroundings).haveOneStyle, !isNew || inline.command != nil {
+                self = .swap(Swap(source: source, content: plainContent, command: isNew ? inline.command : nil))
+            } else {
+                let runs = text.runs(in: source)
+                self = .paste(Paste(
+                    source: source, content: content.map { $0.adding(inline, inHeading: inHeading) }, heading: heading,
+                    highlights: inline == .highlight && isNew,
+                    typesLastCharacter: ![runs.first, runs.last].compactMap(\.self).haveOneStyle))
+            }
         }
-    }
-
-    /// - Parameters:
-    ///   - source: the Markdown in `prefix`, in UTF-16 units.
-    ///   - heading: what kind of heading the paragraph is, if any. Those are bold by themselves.
-    ///   - content: the text between the markers, with the styles it already has.
-    ///   - caretMatchesContent: whether text typed in front of the source would look
-    ///     just like `content`.
-    ///   - endsAsItBegins: whether the source has the same style at both ends.
-    init?(
-        _ style: InlineStyle, over source: Range<Int>, in prefix: String, heading: NotesRichText.Paragraph? = nil,
-        content: [StyledRun], caretMatchesContent: Bool, endsAsItBegins: Bool = true
-    ) {
-        let markdown = prefix.substring(utf16: source)
-        let text = content.map(\.text).joined()
-        // Forward Delete has to take in the last character, and attachments, mentions and
-        // tags would be lost.
-        guard let last = markdown.last, last.takesOneKeyPress, !markdown.contains("\u{FFFC}") else { return nil }
-
-        let inHeading = heading != nil
-        let isNew = content.contains { $0.lacks(style, inHeading: inHeading) }
-        if caretMatchesContent, !isNew || style.command != nil {
-            self = .swap(Swap(source: source, content: text, command: isNew ? style.command : nil))
-            return
-        }
-
-        self = .paste(Paste(
-            source: source, content: content.map { $0.adding(style, inHeading: inHeading) }, heading: heading,
-            highlights: style == .highlight && isNew, typesLastCharacter: !endsAsItBegins))
     }
 }
 

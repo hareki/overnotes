@@ -25,16 +25,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // First, so that the other copy lets go of the shortcuts and the key tap.
         let hadSettingsOpen = await OtherCopies.quit()
 
-        let quickOpen = QuickOpenController(
-            preferences: preferences,
-            didOpen: { [weak self] in await self?.follow($0) },
-            openSettings: { [weak self] in self?.settings?.show() })
         let hotKeys = ScopedHotKeys(preferences: preferences) { [weak self] in self?.perform($0) }
         let settings = SettingsWindow { [weak self, preferences] in
             SettingsView(
                 preferences: preferences, hotKeys: hotKeys, access: NotesAccess(),
                 notesCommands: { self?.session?.titles(ofCommandsWith: $0) ?? [:] })
         }
+        let quickOpen = QuickOpenController(
+            preferences: preferences,
+            didOpen: { [weak self] in await self?.follow($0) },
+            openSettings: settings.show)
         self.quickOpen = quickOpen
         self.hotKeys = hotKeys
         self.settings = settings

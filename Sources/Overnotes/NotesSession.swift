@@ -87,11 +87,8 @@ final class NotesSession {
 
     func goToNote(_ step: ListStep) { navigator.go(step) }
 
-    /// The note in the front window. Most of the time it has the focus, which saves a
-    /// search through the window.
-    var shownNote: String? {
-        (NoteEditor(focusedIn: application) ?? NoteEditor(shownIn: application))?.noteIdentifier
-    }
+    /// The note in the front window.
+    var shownNote: String? { NoteEditor(shownIn: application)?.noteIdentifier }
 
     /// The screen that Notes' front window is on.
     var screen: NSScreen? {

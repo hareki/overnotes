@@ -13,11 +13,6 @@ private func firstTrigger(typing text: String) -> MarkdownTrigger? {
     return nil
 }
 
-private func content(of trigger: MarkdownTrigger?, in text: String) -> String? {
-    guard case .inline(_, _, let content) = trigger else { return nil }
-    return text.substring(utf16: content)
-}
-
 @Suite struct LineTriggers {
     @Test(arguments: [
         ("# ", MarkdownTrigger.paragraph(.title)),
@@ -54,13 +49,12 @@ private func content(of trigger: MarkdownTrigger?, in text: String) -> String? {
         ("❤️*a*", .italic, "a"),
     ])
     func delimiters(text: String, style: InlineStyle, kept: String) {
-        let trigger = firstTrigger(typing: text)
-        guard case .inline(let found, _, _) = trigger else {
+        guard case .inline(let found, _, let content) = firstTrigger(typing: text) else {
             Issue.record("no trigger in \(text)")
             return
         }
         #expect(found == style)
-        #expect(content(of: trigger, in: text) == kept)
+        #expect(text.substring(utf16: content) == kept)
     }
 
     @Test func sourceCoversEverythingTypedSoFar() {
@@ -86,13 +80,12 @@ private func content(of trigger: MarkdownTrigger?, in text: String) -> String? {
         ("[tên](https://vi.dev)", "tên", "https://vi.dev"),
     ])
     func links(text: String, name: String, url: String) {
-        let trigger = firstTrigger(typing: text)
-        guard case .inline(.link(let found), _, _) = trigger else {
+        guard case .inline(.link(let found), _, let content) = firstTrigger(typing: text) else {
             Issue.record("no trigger in \(text)")
             return
         }
         #expect(found.absoluteString == url)
-        #expect(content(of: trigger, in: text) == name)
+        #expect(text.substring(utf16: content) == name)
     }
 
     @Test(arguments: ["[a](b)", "[](https://a.dev)", "f(x)", "[a] (https://a.dev)"])

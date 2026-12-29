@@ -17,10 +17,10 @@ private struct Replay {
     init(_ plan: KeyPlan, typing source: String) {
         cells = Array(Self.before + source.dropLast() + Self.after)
         caret = cells.count - Self.after.count
-        let end = Self.length(of: cells[..<caret]) + plan.caretOffset
-        let maximum = Self.length(of: cells[...]) + plan.maximumGrowth
+        let start = Self.length(of: cells[..<caret]), length = Self.length(of: cells[...])
         var isDone: Bool {
-            Self.length(of: cells[..<caret]) == end && Self.length(of: cells[...]) <= maximum
+            plan.isDone(
+                caretMoved: Self.length(of: cells[..<caret]) - start, growth: Self.length(of: cells[...]) - length)
         }
         for keystroke in plan.keystrokes {
             if keystroke.changesText { leftWhenDone?.append(keystroke) }
@@ -65,18 +65,11 @@ extension Keystroke {
     }
 }
 
-/// - Parameter content: The runs between the markers, or nil if they are plain text.
-private func convert(
-    _ source: String, heading: NotesRichText.Paragraph? = nil, content: [StyledRun]? = nil,
-    caretMatchesContent: Bool = true, endsAsItBegins: Bool = true
-) -> Conversion? {
-    let prefix = String(source.dropLast())
-    guard case .inline(let style, let range, let contentRange) = MarkdownTrigger.completed(by: source.last!, after: prefix)
-    else { return nil }
-    return Conversion(
-        style, over: range, in: prefix, heading: heading,
-        content: content ?? [StyledRun(prefix.substring(utf16: contentRange))],
-        caretMatchesContent: caretMatchesContent, endsAsItBegins: endsAsItBegins)
+/// - Parameters:
+///   - source: ends with the typed character.
+///   - runs: All of the source but that character, or nil if it is plain text.
+private func convert(_ source: String, in paragraph: NotesCommand = .body, as runs: [StyledRun]? = nil) -> Conversion? {
+    plan(source, as: StyledText(paragraph: paragraph, runs: runs ?? [StyledRun(String(source.dropLast()))]))
 }
 
 extension Conversion {
@@ -102,13 +95,12 @@ extension Conversion {
     }
 
     @Test func swapsWithoutACommandWhereTheStyleIsThereAlready() {
-        var marked = StyledRun("b"), struck = StyledRun("b")
+        var marked = StyledRun("a `b")
         marked.highlight = .blue
-        struck.strikethrough = true
-        #expect(convert("a `b`", content: [marked])?.swap?.command == .some(nil))
-        #expect(convert("a ~~b~~", content: [struck])?.swap?.command == .some(nil))
-        #expect(convert("**b**", heading: .heading)?.swap?.command == .some(nil))
-        #expect(convert("*b*", heading: .heading)?.swap?.command == .italic)
+        #expect(convert("a `b`", as: [marked])?.swap?.command == .some(nil))
+        #expect(convert("a ~~b~~", as: [StyledRun("a ~~b~").adding(.strikethrough)])?.swap?.command == .some(nil))
+        #expect(convert("**b**", in: .heading)?.swap?.command == .some(nil))
+        #expect(convert("*b*", in: .heading)?.swap?.command == .italic)
     }
 
     @Test(arguments: [
@@ -125,39 +117,33 @@ extension Conversion {
 
     @Test func pastesTextInSeveralStyles() {
         let content = [StyledRun("a "), StyledRun("b").adding(.italic)]
-        for (source, style) in [("**a b**", InlineStyle.bold), ("~~a b~~", .strikethrough)] {
-            let paste = convert(source, content: content, caretMatchesContent: false)?.paste
+        for (marks, style) in [("**", InlineStyle.bold), ("~~", .strikethrough)] {
+            let runs = [StyledRun(marks + "a "), content[1], StyledRun(String(marks.dropLast()))]
+            let paste = convert(marks + "a b" + marks, as: runs)?.paste
             #expect(paste?.content == content.map { $0.adding(style) })
             #expect(paste?.highlights == false)
         }
     }
 
     @Test func pastedItalicsKeepAHeadingBold() {
-        let run = convert("*b*", heading: .heading, caretMatchesContent: false)?.paste?.content.first
+        let runs = [StyledRun("a ").adding(.strikethrough), StyledRun("*b")]
+        let run = convert("a *b*", in: .heading, as: runs)?.paste?.content.first
         #expect(run?.italic == true)
         #expect(run?.bold == true)
     }
 
     @Test func highlightKeepsOtherStyles() {
-        let content = [StyledRun("b "), StyledRun("c").adding(.bold)]
-        let paste = convert("a `b c`", content: content, caretMatchesContent: false)?.paste
-        #expect(paste?.content == content)
+        let bold = StyledRun("c").adding(.bold)
+        let paste = convert("a `b c`", as: [StyledRun("a `b "), bold])?.paste
+        #expect(paste?.content == [StyledRun("b "), bold])
         #expect(paste?.highlights == true)
     }
 
     @Test func highlightsTextThatIsOnlyPartlyHighlighted() {
         var marked = StyledRun("a")
         marked.highlight = .blue
-        #expect(convert("`ab`", content: [marked, StyledRun("b")], caretMatchesContent: false)?.paste?.highlights == true)
-        #expect(convert("`a`", content: [marked], caretMatchesContent: false)?.paste?.highlights == false)
-    }
-
-    /// Text typed next takes on the style of what is deleted last.
-    @Test(arguments: [true, false])
-    func endsWithACharacterInTheSurroundingStyle(endsAsItBegins: Bool) {
-        let content = [StyledRun("a "), StyledRun("b").adding(.bold)]
-        let paste = convert("*a b*", content: content, caretMatchesContent: false, endsAsItBegins: endsAsItBegins)?.paste
-        #expect(paste?.typesLastCharacter == !endsAsItBegins)
+        #expect(convert("`ab`", as: [StyledRun("`"), marked, StyledRun("b")])?.paste?.highlights == true)
+        #expect(convert("`a`", as: [StyledRun("`"), marked])?.paste?.highlights == false)
     }
 
     /// Notes takes a different number of key presses to delete these than they have characters.

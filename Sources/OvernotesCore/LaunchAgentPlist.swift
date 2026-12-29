@@ -51,12 +51,8 @@ public struct LaunchAgentPlist {
         return try "application.\(identifier).\(inode(of: app.bundleURL)).\(inode(of: executable))"
     }
 
-    private static func inode(of url: URL) throws -> UInt64 {
-        let path = url.path(percentEncoded: false)
-        let attributes = try FileManager.default.attributesOfItem(atPath: path)
-        guard let inode = attributes[.systemFileNumber] as? UInt64 else {
-            throw CocoaError(.fileReadUnknown, userInfo: [NSFilePathErrorKey: path])
-        }
-        return inode
+    private static func inode(of url: URL) throws -> Int {
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false))
+        return (attributes as NSDictionary).fileSystemFileNumber()
     }
 }

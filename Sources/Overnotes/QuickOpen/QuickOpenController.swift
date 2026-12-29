@@ -10,7 +10,6 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
     private let didOpen: (NoteDestination) async -> Void
     private let openSettings: () -> Void
     private var panel: GlassPanel?
-    private var isOpening = false
     private var model: QuickOpenModel?
 
     /// - Parameters:
@@ -36,16 +35,18 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
             self?.open($0)
         }
         model.start()
-        let panel = GlassPanel(takesKeyFocus: true, stretch: .sheet, content: QuickOpenView(
-            model: model,
-            close: { [weak self] in self?.close() },
-            openSettings: { [weak self] in
-                self?.close()
-                self?.openSettings()
-            }))
+        let panel = GlassPanel(
+            takesKeyFocus: true, stretch: .sheet, margin: 75, preferences: preferences,
+            content: QuickOpenView(
+                model: model,
+                close: { [weak self] in self?.close() },
+                openSettings: { [weak self] in
+                    self?.close()
+                    self?.openSettings()
+                }))
         panel.delegate = self
         panel.center(over: screen ?? .main)
-        panel.appear(animated: preferences.showsAnimations)
+        panel.appear()
         self.panel = panel
         self.model = model
     }
@@ -53,12 +54,11 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
     func close() {
         guard let panel else { return }
         self.panel = nil
-        isOpening = false
         model?.stop()
         model = nil
         // It stays for a moment, and must not close the next one.
         panel.delegate = nil
-        panel.disappear(animated: preferences.showsAnimations)
+        panel.disappear()
     }
 
     func windowDidResignKey(_ notification: Notification) {
@@ -66,11 +66,10 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
     }
 
     private func open(_ destination: NoteDestination) {
-        guard let panel, !isOpening else { return }
-        isOpening = true
+        guard let panel, panel.isPresented else { return }
         // Looks closed at once, but catches what is typed before the note appears.
         // Notes would put it into the note it still shows.
-        panel.dissolve(animated: preferences.showsAnimations)
+        panel.dissolve()
         Task {
             if (try? await NSWorkspace.shared.open(destination.url, configuration: .init())) != nil {
                 await didOpen(destination)
@@ -80,14 +79,14 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
     }
 }
 
-extension NSPanel {
-    /// Centers the panel a bit above the middle, where Spotlight sits.
+extension GlassPanel {
+    /// Centers the content a bit above the middle, where Spotlight sits.
     fileprivate func center(over screen: NSScreen?) {
-        guard let screen, let size = contentView?.fittingSize else { return }
-        let area = screen.visibleFrame
+        guard let screen else { return }
+        let size = contentSize, area = screen.visibleFrame
         let origin = NSPoint(
             x: area.midX - size.width / 2,
             y: area.midY - size.height / 2 + area.height * 0.06)
-        setFrame(NSRect(origin: origin, size: size), display: false)
+        place(at: NSRect(origin: origin, size: size), display: false)
     }
 }

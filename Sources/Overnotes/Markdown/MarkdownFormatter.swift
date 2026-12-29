@@ -261,9 +261,8 @@ final class MarkdownFormatter: @unchecked Sendable {
         return KeyTap.Step(
             keyPresses: keyPresses,
             isDone: {
-                guard line.editor.caret == line.caret + plan.caretOffset, let newLength = line.editor.length
-                else { return false }
-                return newLength <= length + plan.maximumGrowth
+                guard let caret = line.editor.caret else { return false }
+                return plan.isDone(caretMoved: caret - line.caret, growth: line.editor.length.map { $0 - length })
             },
             then: { [self] _ in
                 clipboard?.restore()
@@ -318,8 +317,8 @@ final class MarkdownFormatter: @unchecked Sendable {
         var events: [CGEvent] = []
 
         for keystroke in plan.keystrokes {
-            let event = switch keystroke {
-            case .typed: typed.copy()
+            let event: CGEvent? = switch keystroke {
+            case .typed: typed
             case .deleteBackward: CGEvent.keyPress(kVK_Delete)
             case .deleteForward: CGEvent.forwardDelete()
             case .moveLeft: CGEvent.arrow(kVK_LeftArrow)

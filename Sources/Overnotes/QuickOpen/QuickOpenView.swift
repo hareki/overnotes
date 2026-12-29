@@ -26,7 +26,6 @@ struct QuickOpenView: View {
         .animation(reducesMotion ? nil : .smooth(duration: 0.25), value: showsPreview)
         // The window keeps one size, so only the glass has to move.
         .frame(width: Self.width)
-        .padding(75)
     }
 
     private var header: some View {
@@ -177,9 +176,6 @@ struct ResultRow: View {
 private struct FailureNotice: View {
     let failure: NoteStore.Failure
 
-    private static let fullDiskAccess = URL(
-        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
-
     var body: some View {
         switch failure {
         case .accessDenied:
@@ -191,7 +187,7 @@ private struct FailureNotice: View {
                     If macOS lets you choose folders, the Notes folder is all it needs.
                     """)
             } actions: {
-                Button("Open System Settings") { NSWorkspace.shared.open(Self.fullDiskAccess) }
+                Button("Open System Settings", action: PrivacySettings.fullDiskAccess.open)
                     .buttonStyle(.borderedProminent)
             }
         case .unreadable(let reason):

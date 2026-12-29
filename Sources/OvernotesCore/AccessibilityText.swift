@@ -6,21 +6,6 @@ public struct StyledText {
     public let paragraph: NotesCommand?
     package let runs: [StyledRun]
 
-    /// - Parameter text: as Accessibility describes it, with the URL of every link.
-    public init(described text: NSAttributedString) {
-        paragraph = text.length > 0 ? .paragraphStyle(text.attributes(at: 0, effectiveRange: nil)) : nil
-        runs = text.runs.map { StyledRun($0.text, attributes: $0.attributes) }
-    }
-
-    /// For text in block quotes, the only text that Accessibility fails to describe. Notes
-    /// gives that away as RTF. Fails if it has a highlight in an unknown color.
-    public init?(quoted text: NSAttributedString) {
-        let runs = text.runs.map { StyledRun($0.text, rtfAttributes: $0.attributes) }
-        guard !runs.contains(nil) else { return nil }
-        paragraph = .blockQuote
-        self.runs = runs.compactMap(\.self)
-    }
-
     /// - Parameter range: in UTF-16 units.
     func runs(in range: Range<Int>) -> [StyledRun] {
         var end = 0
@@ -33,6 +18,23 @@ public struct StyledText {
             run.text = run.text.substring(utf16: part.lowerBound - start..<part.upperBound - start)
             return run
         }
+    }
+}
+
+extension StyledText {
+    /// - Parameter text: as Accessibility describes it, with the URL of every link.
+    public init(described text: NSAttributedString) {
+        self.init(
+            paragraph: text.length > 0 ? .paragraphStyle(text.attributes(at: 0, effectiveRange: nil)) : nil,
+            runs: text.runs.map { StyledRun($0.text, attributes: $0.attributes) })
+    }
+
+    /// For text in block quotes, the only text that Accessibility fails to describe. Notes
+    /// gives that away as RTF. Fails if it has a highlight in an unknown color.
+    public init?(quoted text: NSAttributedString) {
+        let runs = text.runs.map { StyledRun($0.text, rtfAttributes: $0.attributes) }
+        guard !runs.contains(nil) else { return nil }
+        self.init(paragraph: .blockQuote, runs: runs.compactMap(\.self))
     }
 }
 
@@ -76,10 +78,9 @@ extension StyledRun {
             let colors: [NSAttributedString.TextHighlightColorScheme: Highlight] = [
                 .purple: .purple, .pink: .pink, .orange: .orange, .mint: .mint, .blue: .blue,
             ]
-            let name = attributes[.textHighlightColorScheme]
-            let scheme = name as? NSAttributedString.TextHighlightColorScheme
-                ?? (name as? String).map(NSAttributedString.TextHighlightColorScheme.init(rawValue:))
-            guard let color = scheme.flatMap({ colors[$0] }) else { return nil }
+            guard let scheme = attributes[.textHighlightColorScheme] as? NSAttributedString.TextHighlightColorScheme,
+                  let color = colors[scheme]
+            else { return nil }
             highlight = color
         }
     }

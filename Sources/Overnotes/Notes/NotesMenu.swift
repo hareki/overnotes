@@ -34,7 +34,7 @@ final class NotesMenu {
     /// Empty when Notes does not answer.
     func shortcuts() -> [NotesCommand: Shortcut] {
         let layout = KeyboardLayout.current
-        items = find(NotesCommand.allCases)
+        items = findAll()
         // One menu that did not answer would leave out all of its commands.
         guard [.paste, .body, .bold].allSatisfy({ items[$0] != nil }) else { return [:] }
         return items.compactMapValues { Shortcut(of: $0, on: layout) }
@@ -45,53 +45,47 @@ final class NotesMenu {
     func titles(ofCommandsWith shortcuts: Set<Shortcut>) -> [Shortcut: String] {
         let layout = KeyboardLayout.current
         var titles: [Shortcut: String] = [:]
-        func search(_ parent: AXUIElement, path: [String]) {
-            for item in Self.items(of: parent) where titles.count < shortcuts.count {
-                let path = path + [item.value(kAXTitleAttribute) ?? ""]
+        func search(_ parent: AXUIElement, path: [AXUIElement]) {
+            for item in parent.menuItems where titles.count < shortcuts.count {
+                let path = path + [item]
                 if let shortcut = Shortcut(of: item, on: layout), shortcuts.contains(shortcut), titles[shortcut] == nil {
-                    titles[shortcut] = path.dropFirst().joined(separator: " > ")
+                    titles[shortcut] = path.dropFirst().map { $0.value(kAXTitleAttribute) ?? "" }.joined(separator: " > ")
                 }
                 search(item, path: path)
             }
         }
-        if let menuBar { search(menuBar, path: []) }
+        if let menuBar = application.menuBar { search(menuBar, path: []) }
         return titles
     }
 
     /// The order from Notes' settings, for folders that have none of their own. Nil when
     /// Notes does not answer.
     var defaultNoteOrder: NoteOrder? {
-        let sortMenu = menuBar.flatMap { Self.entries(of: $0)["View"] }.flatMap { Self.entries(of: $0)["Sort By"] }
-        return sortMenu.map(Self.entries)?.keys.compactMap(NoteOrder.init(defaultMenuItem:)).first
+        application.menuItem(at: ["View", "Sort By"])?.menuItems
+            .compactMap { $0.value(kAXTitleAttribute).flatMap(NoteOrder.init(defaultMenuItem:)) }.first
     }
 
     /// An element of its own, so that a timeout set on it stays out of `perform`.
-    func item(for command: NotesCommand) -> AXUIElement? { find([command])[command] }
+    func item(for command: NotesCommand) -> AXUIElement? { application.menuItem(at: command.menuPath) }
 
     /// The title in the menu bar, above the commands that style text.
-    var formatMenu: AXUIElement? { menuBar.flatMap { Self.entries(of: $0)["Format"] } }
-
-    private var menuBar: AXUIElement? { application.value(kAXMenuBarAttribute) }
+    var formatMenu: AXUIElement? { application.menuItem(at: ["Format"]) }
 
     /// Lists every menu only once, because each title is a question to Notes.
-    private func find(_ commands: [NotesCommand]) -> [NotesCommand: AXUIElement] {
+    private func findAll() -> [NotesCommand: AXUIElement] {
         var menus: [[String]: [String: AXUIElement]] = [:]
         func item(at path: [String]) -> AXUIElement? {
-            guard let title = path.last else { return menuBar }
+            guard let title = path.last else { return application.menuBar }
             let parent = Array(path.dropLast())
             let entries = menus[parent] ?? item(at: parent).map(Self.entries) ?? [:]
             menus[parent] = entries
             return entries[title]
         }
-        return commands.reduce(into: [:]) { $0[$1] = item(at: $1.menuPath) }
-    }
-
-    private static func items(of parent: AXUIElement) -> [AXUIElement] {
-        parent.children.flatMap { $0.role == kAXMenuRole ? $0.children : [$0] }
+        return NotesCommand.allCases.reduce(into: [:]) { $0[$1] = item(at: $1.menuPath) }
     }
 
     private static func entries(of parent: AXUIElement) -> [String: AXUIElement] {
-        Dictionary(items(of: parent).compactMap { entry in
+        Dictionary(parent.menuItems.compactMap { entry in
             entry.value(kAXTitleAttribute, as: String.self).map { ($0, entry) }
         }) { first, _ in first }
     }

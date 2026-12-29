@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import OvernotesAccessibility
 import OvernotesCore
 
 /// Shows the formatting toolbar above text selected in Notes.
@@ -22,6 +23,8 @@ final class SelectionToolbarController {
     private lazy var panel = GlassPanel(
         takesKeyFocus: false,
         stretch: .bar,
+        margin: 44,
+        preferences: preferences,
         content: SelectionToolbar(model: model) { [weak self] in self?.perform($0) })
 
     init(application: AXUIElement, menu: NotesMenu, preferences: Preferences) {
@@ -80,18 +83,18 @@ final class SelectionToolbarController {
 
         let described = selection.prefix(Self.describedLength)
         model.styles = editor.styledText(in: described).map(SelectionStyles.init(of:)) ?? SelectionStyles()
-        panel.setFrame(frame, display: true)
+        panel.place(at: frame, display: true)
         show()
     }
 
     private func show() {
         if panel.isPresented { return }
-        panel.appear(animated: preferences.showsAnimations)
+        panel.appear()
         guard scrollMonitor == nil else { return }
         scrollMonitor = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [unowned self] _ in
             // A separate window can only trail behind scrolling text, so wait it out.
             MainActor.assumeIsolated {
-                panel.disappear(animated: false)
+                panel.disappear(atOnce: true)
                 scheduleUpdate()
             }
         }
@@ -99,7 +102,7 @@ final class SelectionToolbarController {
 
     private func hide() {
         guard scrollMonitor != nil else { return }
-        panel.disappear(animated: preferences.showsAnimations)
+        panel.disappear()
         scrollMonitor.map(NSEvent.removeMonitor)
         scrollMonitor = nil
     }
@@ -119,8 +122,7 @@ final class SelectionToolbarController {
               bounds.maxY > visible.minY, bounds.minY < visible.maxY
         else { return nil }
 
-        let size = panel.contentView!.fittingSize
-        let bar = NSSize(width: size.width - 2 * SelectionToolbar.margin, height: size.height - 2 * SelectionToolbar.margin)
+        let bar = panel.contentSize
         let midX = editor.firstLineMidX(of: selection) ?? bounds.midX
         var origin = NSPoint(x: midX - bar.width / 2, y: bounds.maxY + Self.gap)
         if origin.y + bar.height > visible.maxY {
@@ -128,7 +130,7 @@ final class SelectionToolbarController {
             origin.y = below >= visible.minY ? below : visible.maxY - Self.gap - bar.height
         }
         origin.x = max(visible.minX + Self.gap, min(origin.x, visible.maxX - Self.gap - bar.width))
-        return NSRect(origin: origin, size: bar).insetBy(dx: -SelectionToolbar.margin, dy: -SelectionToolbar.margin)
+        return NSRect(origin: origin, size: bar)
     }
 
     /// The part of the note that is on screen: a window can hang over an edge.

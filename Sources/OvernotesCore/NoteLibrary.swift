@@ -96,7 +96,7 @@ public struct NoteLibrary: Equatable, Sendable {
     /// is the previous note.
     public func results(for query: String, openNote: String?) -> [SearchResult] {
         let query = query.trimmingCharacters(in: .whitespaces)
-        let results = query.isEmpty ? recents(openNote: openNote) : matches(for: query)
+        let results = query.isEmpty ? recents(openNote: openNote) : matches(for: FuzzyQuery(query))
         return Array(results.prefix(Self.resultLimit))
     }
 
@@ -106,7 +106,7 @@ public struct NoteLibrary: Equatable, Sendable {
     }
 
     /// Titles by how well they match, then the notes whose snippet contains the query.
-    private func matches(for query: String) -> [SearchResult] {
+    private func matches(for query: FuzzyQuery) -> [SearchResult] {
         var titles: [(result: SearchResult, score: Int)] = []
         var others: [NoteSummary] = []
         for destination in folders.map(NoteDestination.folder) + notes.map(NoteDestination.note) {

@@ -44,7 +44,7 @@ struct SettingsView: View {
             }
             Section {
                 LabeledContent {
-                    Button("Open System Settings…", action: NotesAccess.openSystemSettings)
+                    Button("Open System Settings…", action: PrivacySettings.accessibility.open)
                 } label: {
                     Text("Access to Notes")
                     accessNote
@@ -65,8 +65,9 @@ struct SettingsView: View {
         .onChange(of: preferences.shortcuts, initial: true, findReplacedCommands)
         .onChange(of: access.isAllowed, findReplacedCommands)
         // Notes may have been opened since, or its shortcuts changed in System Settings.
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
-            findReplacedCommands()
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) {
+            // Quick Open becomes key too, and should not have to wait for this.
+            if !($0.object is GlassPanel) { findReplacedCommands() }
         }
     }
 

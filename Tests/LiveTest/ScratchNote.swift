@@ -20,8 +20,7 @@ final class ScratchNote {
 
     private let notes: NSRunningApplication
     private let application: AXUIElement
-    private var editor: AXUIElement!
-    private var identifier = ""
+    private var editor: NoteEditor!
     private let previousNote: String?
     private let previousApp: NSRunningApplication?
 
@@ -39,7 +38,7 @@ final class ScratchNote {
             Self.wait(200)
         }
         previousApp = NSWorkspace.shared.frontmostApplication
-        previousNote = Self.shownNote(in: application).map(Self.identifier)
+        previousNote = NoteEditor(shownIn: application)?.noteIdentifier
         notes.activate()
         Self.wait(600)
         try open()
@@ -49,19 +48,18 @@ final class ScratchNote {
     }
 
     private func open() throws {
-        if let known = try? String(contentsOf: Self.record, encoding: .utf8), show(known) {
-            identifier = known
+        if let known = try? String(contentsOf: Self.record, encoding: .utf8), let shown = show(known) {
+            editor = shown
         } else {
-            _ = menuItem("File", "New Note")?.press()
+            _ = application.menuItem(at: ["File", "New Note"])?.press()
             Self.wait(1000)
-            guard let created = Self.shownNote(in: application), Self.identifier(created) != previousNote,
-                  created.value(kAXNumberOfCharactersAttribute) == 0
+            guard let created = NoteEditor(shownIn: application), created.noteIdentifier != previousNote,
+                  created.length == 0
             else { throw Interruption("could not create a note") }
-            identifier = Self.identifier(created)
-            try identifier.write(to: Self.record, atomically: true, encoding: .utf8)
+            try created.noteIdentifier.write(to: Self.record, atomically: true, encoding: .utf8)
+            editor = created
         }
-        editor = Self.shownNote(in: application)
-        editor.set(kAXFocusedAttribute, to: kCFBooleanTrue)
+        editor.element.set(kAXFocusedAttribute, to: kCFBooleanTrue)
         Self.wait(200)
         guard length == 0 || text.hasPrefix(Self.title.dropLast(2)) else { throw Interruption("the scratch note holds something else") }
         select(0..<length)
@@ -78,14 +76,14 @@ final class ScratchNote {
         try type(".", every: 10)
         Self.wait(700)
         guard length == before + 1 else { throw Interruption("key presses are stuck, so Notes stays in the scratch note") }
-        if let previousNote, previousNote != identifier { _ = show(previousNote) }
+        if let previousNote, previousNote != editor.noteIdentifier { _ = show(previousNote) }
         if let previousApp, previousApp != notes { previousApp.activate() }
     }
 
     func check() throws {
         guard application.value(kAXFrontmostAttribute) == true else { throw Interruption("Notes is no longer in front") }
-        let focused: AXUIElement? = application.value(kAXFocusedUIElementAttribute)
-        guard focused.map(Self.identifier) == identifier else { throw Interruption("the scratch note lost the focus") }
+        guard NoteEditor(focusedIn: application)?.noteIdentifier == editor.noteIdentifier
+        else { throw Interruption("the scratch note lost the focus") }
         try checkForInput()
     }
 
@@ -108,7 +106,7 @@ final class ScratchNote {
         Self.wait(500)
         notes.activate()
         Self.wait(800)
-        editor.set(kAXFocusedAttribute, to: kCFBooleanTrue)
+        editor.element.set(kAXFocusedAttribute, to: kCFBooleanTrue)
         Self.wait(300)
         try check()
     }
@@ -128,7 +126,7 @@ final class ScratchNote {
             Self.wait(30)
         }
         for item in ["Body", style] {
-            _ = menuItem("Format", item)?.press()
+            _ = application.menuItem(at: ["Format", item])?.press()
             Self.wait(80)
         }
         if !tail.isEmpty {
@@ -141,10 +139,10 @@ final class ScratchNote {
         return start
     }
 
-    func select(_ range: Range<Int>) { editor.set(kAXSelectedTextRangeAttribute, to: range.axValue) }
+    func select(_ range: Range<Int>) { _ = editor.select(range) }
 
     /// Puts text at the caret without typing it.
-    func insert(_ text: String) { editor.set(kAXSelectedTextAttribute, to: text as CFString) }
+    func insert(_ text: String) { editor.element.set(kAXSelectedTextAttribute, to: text as CFString) }
 
     func type(_ text: String, every milliseconds: Int) throws {
         for character in text {
@@ -169,19 +167,15 @@ final class ScratchNote {
 
     // MARK: Reading
 
-    var text: String { editor.value(kAXValueAttribute) ?? "" }
-    var length: Int { editor.value(kAXNumberOfCharactersAttribute) ?? 0 }
-    var caret: Int? {
-        let range = editor.value(kAXSelectedTextRangeAttribute, as: AXValue.self)?.range
-        return range?.isEmpty == true ? range?.lowerBound : nil
-    }
+    var text: String { editor.element.value(kAXValueAttribute) ?? "" }
+    var length: Int { editor.length ?? 0 }
+    var caret: Int? { editor.caret }
 
     /// The text from `start` on, written like the expected text of a `Case`.
     func describe(from start: Int) -> String {
         let range = start..<max(start, length)
         guard !range.isEmpty else { return "" }
-        let described: NSAttributedString? = editor.value(kAXAttributedStringForRangeParameterizedAttribute, for: range.axValue)
-        let text = described.map(styled) ?? quoted(range)
+        let text = editor.styledText(in: range)
         let style = text?.paragraph
         var parts: [(styles: String, text: String)] = []
         for run in text?.runs ?? [] {
@@ -190,6 +184,8 @@ final class ScratchNote {
             if parts.last?.styles == styles { parts[parts.count - 1].text += run.text } else { parts.append((styles, run.text)) }
         }
         let line = parts.map { $0.styles.isEmpty ? $0.text : "[\($0.styles)|\($0.text)]" }.joined()
+        let described: NSAttributedString? = editor.element.value(
+            kAXAttributedStringForRangeParameterizedAttribute, for: range.axValue)
         let isChecked = (described?.attribute(.accessibilityListItemPrefix, at: 0, effectiveRange: nil) as? NSAttributedString)?
             .string.hasSuffix(" completed") == true
         let name = style == .body ? "" : isChecked ? "checked: " : style.map { "\($0): " } ?? "?: "
@@ -197,50 +193,13 @@ final class ScratchNote {
         return name + line.trimmingCharacters(in: .newlines)
     }
 
-    private func styled(_ described: NSAttributedString) -> StyledText {
-        let text = NSMutableAttributedString(attributedString: described)
-        described.enumerateAttribute(.accessibilityLink, in: NSRange(location: 0, length: described.length)) { link, range, _ in
-            // Notes names an element that knows the address.
-            if link != nil { text.addAttribute(.accessibilityLink, value: URL(string: "link:")!, range: range) }
-        }
-        return StyledText(described: text)
-    }
-
-    /// Notes only gives away block quotes as RTF.
-    private func quoted(_ range: Range<Int>) -> StyledText? {
-        let data: Data? = editor.value(kAXRTFForRangeParameterizedAttribute, for: range.axValue)
-        return data.flatMap { NSAttributedString(rtf: $0, documentAttributes: nil) }.flatMap(StyledText.init(quoted:))
-    }
-
     // MARK: Finding things in Notes
 
-    private func show(_ note: String) -> Bool {
-        guard let url = URL(string: "applenotes://showNote?identifier=\(note)") else { return false }
-        NSWorkspace.shared.open(url)
+    /// Returns the note's editor, or nil if Notes does not show the note.
+    private func show(_ note: String) -> NoteEditor? {
+        NSWorkspace.shared.open(NoteDestination.url(ofNote: note))
         Self.wait(800)
-        return Self.shownNote(in: application).map(Self.identifier) == note
-    }
-
-    private func menuItem(_ path: String...) -> AXUIElement? {
-        path.reduce(application.value(kAXMenuBarAttribute)) { parent, title in
-            let children = parent?.children ?? []
-            return (children.first?.role == kAXMenuRole ? children[0].children : children)
-                .first { $0.value(kAXTitleAttribute) == title }
-        }
-    }
-
-    private static func shownNote(in application: AXUIElement) -> AXUIElement? {
-        func search(_ element: AXUIElement, depth: Int) -> AXUIElement? {
-            if element.role == kAXTextAreaRole, !identifier(element).isEmpty { return element }
-            guard depth > 0, ![kAXOutlineRole, kAXTableRole, kAXListRole].contains(element.role) else { return nil }
-            return element.children.lazy.compactMap { search($0, depth: depth - 1) }.first
-        }
-        return application.focusedWindow.flatMap { search($0, depth: 6) }
-    }
-
-    private static func identifier(_ editor: AXUIElement) -> String {
-        let identifier: String = editor.value(kAXIdentifierAttribute) ?? ""
-        return identifier.hasPrefix("Note[id=") ? String(identifier.dropFirst(8).dropLast()) : ""
+        return NoteEditor(shownIn: application).flatMap { $0.noteIdentifier == note ? $0 : nil }
     }
 
     private static var secondsSinceInput: Double {

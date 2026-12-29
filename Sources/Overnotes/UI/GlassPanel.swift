@@ -8,9 +8,8 @@ typealias ViewState = SwiftUI.State
 /// A borderless panel for Liquid Glass content that floats above Notes and leaves
 /// Notes the active app. It comes and goes the way Spotlight does.
 ///
-/// Glass draws its own shadow, so pad the content to give it room, also for the stretch.
-/// Clicks on the transparent padding reach the window below, unless `ignoresMouseEvents`
-/// is ever assigned.
+/// Clicks on the transparent margin around the content reach the window below, unless
+/// `ignoresMouseEvents` is ever assigned.
 final class GlassPanel: NSPanel {
     /// The size that the content comes from and leaves for, relative to its own.
     struct Stretch {
@@ -30,50 +29,66 @@ final class GlassPanel: NSPanel {
 
     private let takesKeyFocus: Bool
     private let stretch: Stretch
+    /// Room around the content for the shadow that glass draws, and for the stretch.
+    private let margin: CGFloat
+    private let preferences: Preferences
 
-    init(takesKeyFocus: Bool, stretch: Stretch, content: some View) {
+    init(takesKeyFocus: Bool, stretch: Stretch, margin: CGFloat, preferences: Preferences, content: some View) {
         self.takesKeyFocus = takesKeyFocus
         self.stretch = stretch
+        self.margin = margin
+        self.preferences = preferences
         super.init(
             contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        contentView = FirstMouseHostingView(rootView: content)
+        contentView = FirstMouseHostingView(rootView: content.padding(margin))
         isOpaque = false
         backgroundColor = .clear
         alphaValue = 0
         hasShadow = false
         level = .floating
         hidesOnDeactivate = false
-        isReleasedWhenClosed = false
         isMovable = false
         animationBehavior = .none
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .transient]
     }
 
-    func appear(animated: Bool) {
+    /// How large the content is, without the margin.
+    var contentSize: NSSize {
+        let size = contentView!.fittingSize
+        return NSSize(width: size.width - 2 * margin, height: size.height - 2 * margin)
+    }
+
+    /// Puts the content at `frame` on screen.
+    func place(at frame: NSRect, display: Bool) {
+        setFrame(frame.insetBy(dx: -margin, dy: -margin), display: display)
+    }
+
+    func appear() {
         isPresented = true
         // Left over from the last time. Nothing is blurred on the way in.
         if Self.canBlur { setValue(0, forKey: Self.blurRadius) }
         if takesKeyFocus { makeKeyAndOrderFront(nil) } else { orderFrontRegardless() }
         // Draws the content first, which would otherwise take up the start of the fade.
         CATransaction.flush()
-        transition(animated: animated)
+        transition()
     }
 
     /// Gives the keyboard back at once, and leaves the screen after it dissolved.
-    func disappear(animated: Bool) {
+    /// - Parameter atOnce: Without the animation.
+    func disappear(atOnce: Bool = false) {
         // Not meant to be called, but Spotlight does it too, and `orderOut` comes later.
         if isKeyWindow { resignKey() }
         isPresented = false
-        transition(animated: animated) { [self] in
+        transition(atOnce: atOnce) { [self] in
             // It may have been called back in the meantime.
             if !isPresented { orderOut(nil) }
         }
     }
 
     /// Only looks closed: the panel keeps the keyboard until it disappears.
-    func dissolve(animated: Bool) {
+    func dissolve() {
         isPresented = false
-        transition(animated: animated)
+        transition()
     }
 
     // MARK: Motion
@@ -85,8 +100,9 @@ final class GlassPanel: NSPanel {
 
     /// Moves as Spotlight does, with the same springs. Unlike Spotlight, it goes on from
     /// where it is when it interrupts the opposite transition.
-    private func transition(animated: Bool, completion: @escaping @MainActor @Sendable () -> Void = {}) {
-        let animated = animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    private func transition(atOnce: Bool = false, completion: @escaping @MainActor @Sendable () -> Void = {}) {
+        let animated = !atOnce && preferences.showsAnimations
+            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         if animated { stretchContent() } else { contentView?.layer?.removeAnimation(forKey: Self.stretching) }
 
         let fade = CASpringAnimation(perceptualDuration: 0.28, bounce: 0.41)

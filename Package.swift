@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.macOS("27.3")],
     targets: [
         .target(name: "OvernotesCore"),
-        .target(name: "OvernotesAccessibility"),
+        .target(name: "OvernotesAccessibility", dependencies: ["OvernotesCore"]),
         .executableTarget(name: "Overnotes", dependencies: ["OvernotesCore", "OvernotesAccessibility"]),
         .testTarget(name: "OvernotesCoreTests", dependencies: ["OvernotesCore"]),
         .executableTarget(

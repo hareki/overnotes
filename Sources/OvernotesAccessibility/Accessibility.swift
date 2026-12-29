@@ -32,6 +32,20 @@ extension AXUIElement {
     package var role: String? { value(kAXRoleAttribute) }
     package var focusedWindow: AXUIElement? { value(kAXFocusedWindowAttribute) }
     package var frame: NSRect? { value("AXFrame", as: AXValue.self)?.rect }
+    package var menuBar: AXUIElement? { value(kAXMenuBarAttribute) }
+
+    /// The items below a title in the menu bar or an item with a submenu. The menu between
+    /// them is an element of its own.
+    package var menuItems: [AXUIElement] {
+        children.flatMap { $0.role == kAXMenuRole ? $0.children : [$0] }
+    }
+
+    /// The item that a path of titles leads to from the menu bar.
+    package func menuItem(at path: [String]) -> AXUIElement? {
+        path.reduce(menuBar) { parent, title in
+            parent?.menuItems.first { $0.value(kAXTitleAttribute) == title }
+        }
+    }
 
     package var pid: pid_t {
         var pid: pid_t = 0

@@ -1,5 +1,18 @@
 import Foundation
 
+/// What to look for, prepared once for all the titles and snippets of a search.
+struct FuzzyQuery {
+    /// Has its đ folded, like the text it is looked for in.
+    fileprivate let text: String
+    /// Without the spaces, as titles are matched.
+    fileprivate let characters: Substring
+
+    init(_ query: String) {
+        text = query.withFoldableD
+        characters = text.filter { !$0.isWhitespace }[...]
+    }
+}
+
 /// Scores how well a query matches a title, for ranking Quick Open results.
 struct FuzzyMatch {
     let score: Int
@@ -9,9 +22,9 @@ struct FuzzyMatch {
     /// Matches when every character of `query` appears in `title` in order,
     /// ignoring case and diacritics. Spaces in the query are skipped, so
     /// "ap eco" finds "Apple Ecosystem".
-    init?(_ query: String, in title: String) {
+    init?(_ query: FuzzyQuery, in title: String) {
         let text = SearchedText(title)
-        var rest = query.withFoldableD.filter { !$0.isWhitespace }[...]
+        var rest = query.characters
         var score = 0
         var matched: [String.Index] = []
         var start = title.startIndex
@@ -30,8 +43,8 @@ struct FuzzyMatch {
     }
 
     /// Where `text` first contains `query`, ignoring case and diacritics.
-    static func range(of query: String, in text: String) -> Range<String.Index>? {
-        SearchedText(text).range(of: query.withFoldableD, from: text.startIndex)
+    static func range(of query: FuzzyQuery, in text: String) -> Range<String.Index>? {
+        SearchedText(text).range(of: query.text, from: text.startIndex)
     }
 
     /// Prefers continuing the current run, then the next word start, then the

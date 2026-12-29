@@ -17,11 +17,6 @@ final class NotesAccess {
         }
     }
 
-    static func openSystemSettings() {
-        NSWorkspace.shared.open(
-            URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
-    }
-
     /// Asks about Notes in particular. `AXIsProcessTrusted` answers yes as soon as
     /// the user may have allowed any app at all.
     private static func check() -> Bool {

@@ -111,6 +111,7 @@ func plan(_ source: String, as text: StyledText) -> Conversion? {
         #expect(plan("a `b`", as: described(("a `", look()), ("b", look(font: bold))))?.paste != nil)
     }
 
+    /// Text typed next takes on the style of what is deleted last.
     @Test func typesTheLastCharacterOnlyIfTheSourceEndsInAnotherStyle() {
         let both = described(("*a ", look()), ("b", look(font: bold)))
         #expect(plan("*a b*", as: both)?.paste?.typesLastCharacter == true)

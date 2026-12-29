@@ -22,13 +22,7 @@ public struct KeyPlan: Equatable, Sendable {
     /// The checked item that the clipboard has to hold when `.command(.paste)` arrives.
     public private(set) var checkedItem: StyledRun?
     /// How far the edit leaves the caret from where it was, in UTF-16 units.
-    public let caretOffset: Int
-    /// The most that the note may have grown by the end of the edit, in UTF-16 units. The
-    /// caret can pass its final place before, but not in a note this short.
-    public var maximumGrowth: Int {
-        // Lists, quotes and monostyled text at the end of a note get a line break after them.
-        caretOffset + 1
-    }
+    private let caretOffset: Int
 
     /// Drops the marker, and runs the command that it stands for unless the paragraph has
     /// the style already.
@@ -49,5 +43,17 @@ public struct KeyPlan: Equatable, Sendable {
         keystrokes += [.command(.paste), .deleteBackward]
         keystrokes += Array(repeating: .deleteForward, count: marker.count + 1)
         checkedItem = StyledRun(" ")
+    }
+
+    /// Whether the edit has come to its end.
+    /// - Parameters:
+    ///   - caretMoved: how far the caret is from where it was, in UTF-16 units.
+    ///   - growth: how much longer the note is than before, in UTF-16 units, or nil if unknown.
+    ///     Asked for only once the caret is in its final place.
+    public func isDone(caretMoved: Int, growth: @autoclosure () -> Int?) -> Bool {
+        guard caretMoved == caretOffset, let growth = growth() else { return false }
+        // The caret can pass its final place before, but not in a note this short. Lists, quotes
+        // and monostyled text at the end of a note get a line break after them.
+        return growth <= caretOffset + 1
     }
 }
