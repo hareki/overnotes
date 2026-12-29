@@ -6,20 +6,18 @@ struct FuzzyMatch {
     /// The characters of the title that the query matched, for highlighting.
     let matched: [String.Index]
 
-    private static let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
-
     /// Matches when every character of `query` appears in `title` in order,
     /// ignoring case and diacritics. Spaces in the query are skipped, so
     /// "ap eco" finds "Apple Ecosystem".
     init?(_ query: String, in title: String) {
-        let title = title.withFoldableD
+        let text = SearchedText(title)
         var rest = query.withFoldableD.filter { !$0.isWhitespace }[...]
         var score = 0
         var matched: [String.Index] = []
         var start = title.startIndex
 
         while let character = rest.popFirst() {
-            guard let hit = Self.bestHit(for: character, before: rest, in: title, from: start) else { return nil }
+            guard let hit = Self.bestHit(for: character, before: rest, in: text, from: start) else { return nil }
             let continues = !matched.isEmpty && hit == start
             score += continues ? 8 : Self.startsWord(hit, in: title) ? 6 : 1
             if hit == title.startIndex { score += 4 }
@@ -33,31 +31,30 @@ struct FuzzyMatch {
 
     /// Where `text` first contains `query`, ignoring case and diacritics.
     static func range(of query: String, in text: String) -> Range<String.Index>? {
-        text.withFoldableD.range(of: query.withFoldableD, options: options)
+        SearchedText(text).range(of: query.withFoldableD, from: text.startIndex)
     }
 
     /// Prefers continuing the current run, then the next word start, then the
     /// nearest occurrence. A preferred hit counts only if the rest of the query
     /// still fits behind it.
     private static func bestHit(
-        for character: Character, before rest: Substring, in title: String, from start: String.Index
+        for character: Character, before rest: Substring, in title: SearchedText, from start: String.Index
     ) -> String.Index? {
         var nearest: String.Index?
         var index = start
-        while let range = title.range(of: String(character), options: options, range: index..<title.endIndex),
-              fits(rest, in: title[range.upperBound...]) {
-            if range.lowerBound == start || startsWord(range.lowerBound, in: title) { return range.lowerBound }
+        while let range = title.range(of: String(character), from: index),
+              fits(rest, in: title, from: range.upperBound) {
+            if range.lowerBound == start || startsWord(range.lowerBound, in: title.text) { return range.lowerBound }
             nearest = nearest ?? range.lowerBound
             index = range.upperBound
         }
         return nearest
     }
 
-    private static func fits(_ query: Substring, in title: Substring) -> Bool {
-        var index = title.startIndex
+    private static func fits(_ query: Substring, in title: SearchedText, from start: String.Index) -> Bool {
+        var index = start
         for character in query {
-            guard let range = title.range(of: String(character), options: options, range: index..<title.endIndex)
-            else { return false }
+            guard let range = title.range(of: String(character), from: index) else { return false }
             index = range.upperBound
         }
         return true
@@ -70,11 +67,34 @@ struct FuzzyMatch {
     }
 }
 
+/// Text to find things in, ignoring case and diacritics.
+private struct SearchedText {
+    let text: String
+    /// Searched several times as fast as a `String`, with the same results in Latin scripts.
+    /// Not in all others: it finds no Hindi syllable that has a vowel sign.
+    private let folded: NSString
+
+    init(_ text: String) {
+        self.text = text
+        let units = text.foldableD
+        folded = NSString(characters: units, length: units.count)
+    }
+
+    /// - Parameter query: has its đ folded as well.
+    func range(of query: String, from start: String.Index) -> Range<String.Index>? {
+        let start = start.utf16Offset(in: text)
+        let found = folded.range(
+            of: query, options: [.caseInsensitive, .diacriticInsensitive],
+            range: NSRange(location: start, length: folded.length - start))
+        guard found.location != NSNotFound else { return nil }
+        return String.Index(utf16Offset: found.lowerBound, in: text)..<String.Index(utf16Offset: found.upperBound, in: text)
+    }
+}
+
 extension String {
     /// The text with đ written as ď. To Unicode, đ is a letter of its own and not a d
     /// with a diacritic, so nobody would find it by typing d. ď takes up the same
-    /// space, so indices into this text also fit the original.
-    fileprivate var withFoldableD: String {
-        String(decoding: utf16.map { $0 == 0x0111 ? 0x010F : $0 == 0x0110 ? 0x010E : $0 }, as: UTF16.self)
-    }
+    /// space, so positions in this text also fit the original.
+    fileprivate var foldableD: [UInt16] { utf16.map { $0 == 0x0111 ? 0x010F : $0 == 0x0110 ? 0x010E : $0 } }
+    fileprivate var withFoldableD: String { String(decoding: foldableD, as: UTF16.self) }
 }
