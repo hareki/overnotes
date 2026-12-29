@@ -59,7 +59,7 @@ private struct ParagraphView: View {
         case .numbered: Text("\(paragraph.number ?? 1).").monospacedDigit().frame(minWidth: 18, alignment: .trailing)
         case .checklist:
             Image(systemName: paragraph.isChecked ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(paragraph.isChecked ? AnyShapeStyle(.yellow) : AnyShapeStyle(.secondary))
+                .foregroundStyle(paragraph.isChecked ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                 .frame(minWidth: 18)
         case .title, .heading, .subheading, .body, .monostyled: EmptyView()
         }

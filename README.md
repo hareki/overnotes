@@ -92,4 +92,4 @@ Neither presses keys once per character, so long text takes no longer than a wor
 
 **Permissions across rebuilds.** The app is signed ad hoc with a fixed designated requirement, so macOS keeps its permissions after every build. The price: another program on this Mac could use the same identifier to reach Notes and its folder. A certificate does not prevent that, because macOS 27.3 does not check it for access to a single app or folder.
 
-**Changing the icon.** `Resources/AppIcon.icon` holds the layers with their light and dark colors, and `Resources/Assets.car` is its compiled form. Compiling takes Xcode, so the "Icon" workflow on GitHub does it: push the change, start the workflow by hand, and put the `Assets.car` it uploads into `Resources`.
+**Changing the icon or the accent color.** `Resources/AppIcon.icon` holds the layers of the icon with their light and dark colors, and `Resources/Assets.xcassets` the yellow of Notes. `Resources/Assets.car` is the compiled form of both. Compiling takes Xcode, so the "Icon" workflow on GitHub does it: push the change, start the workflow by hand, and put the `Assets.car` it uploads into `Resources`.

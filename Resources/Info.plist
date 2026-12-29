@@ -26,6 +26,8 @@
     <string>27.3</string>
     <key>LSUIElement</key>
     <true/>
+    <key>NSAccentColorName</key>
+    <string>Accent</string>
     <key>NSHighResolutionCapable</key>
     <true/>
 </dict>
