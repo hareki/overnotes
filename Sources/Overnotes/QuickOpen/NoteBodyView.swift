@@ -11,6 +11,8 @@ struct NoteBodyView: View {
         LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(noteBody.paragraphs.enumerated(), id: \.offset) { ParagraphView(paragraph: $1) }
         }
+        // On glass, system colors become brighter, and an orange highlight looks yellow.
+        .environment(\.backgroundMaterial, nil)
     }
 }
 
