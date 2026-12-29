@@ -38,7 +38,8 @@ struct QuickOpenView: View {
             HStack(spacing: 2) {
                 Button("Settings", systemImage: "gearshape", action: openSettings)
                     .foregroundStyle(.secondary)
-                    .help("Overnotes Settings")
+                    .keyboardShortcut(",")
+                    .help("Overnotes Settings (⌘,)")
                 Button("Preview", systemImage: "sidebar.right") { showsPreview.toggle() }
                     .foregroundStyle(showsPreview ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                     .keyboardShortcut("y")

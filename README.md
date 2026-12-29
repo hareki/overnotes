@@ -59,6 +59,7 @@ Press the shortcut you set for it, such as Command-O. It works only while Notes 
 - **Up, Down**: move the selection (also Control-P and Control-N)
 - **Return**: open. With an empty search, that is the note you were in before.
 - **Command-Y**: show or hide the preview
+- **Command-,**: open Settings
 - **Escape**: close
 
 The gear opens Settings, and so do the icon in the menu bar and opening Overnotes again from Finder or Spotlight. There you can set the shortcuts and switch Markdown, the toolbar and animations on or off.
