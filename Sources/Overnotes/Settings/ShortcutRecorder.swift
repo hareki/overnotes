@@ -6,7 +6,9 @@ import SwiftUI
 /// A button that shows a shortcut and, once clicked, takes the next key
 /// combination as the new one.
 struct ShortcutRecorder: View {
-    @Binding var shortcut: Shortcut
+    /// What the shortcut is for.
+    let name: String
+    @Binding var shortcut: Shortcut?
     @Binding var isRecording: Bool
 
     @ViewState private var monitor: Any?
@@ -16,13 +18,13 @@ struct ShortcutRecorder: View {
         Button {
             isRecording.toggle()
         } label: {
-            Text(isRecording ? "Type shortcut…" : shortcut.title)
+            Text(isRecording ? "Type shortcut…" : shortcut?.title ?? "Set shortcut…")
                 .frame(minWidth: 96)
         }
         .tint(isRecording ? .accentColor : nil)
         .onHover { isHovered = $0 }
-        .accessibilityLabel("Quick Open shortcut")
-        .accessibilityValue(isRecording ? "Recording" : shortcut.title)
+        .accessibilityLabel("\(name) shortcut")
+        .accessibilityValue(isRecording ? "Recording" : shortcut?.title ?? "None")
         .onChange(of: isRecording) { isRecording ? startMonitoring() : stopMonitoring() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
             isRecording = false

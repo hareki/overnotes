@@ -43,11 +43,16 @@ public enum NoteDestination: Identifiable, Equatable, Sendable {
     }
 
     public var url: URL {
-        let (action, identifier) = switch self {
-        case .note(let note): ("showNote", note.identifier)
-        case .folder(let folder): ("showFolder", folder.identifier)
+        switch self {
+        case .note(let note): Self.url(ofNote: note.identifier)
+        case .folder(let folder): Self.url(for: "showFolder", folder.identifier)
         }
-        return URL(string: "applenotes://\(action)")!
+    }
+
+    public static func url(ofNote identifier: String) -> URL { url(for: "showNote", identifier) }
+
+    private static func url(for action: String, _ identifier: String) -> URL {
+        URL(string: "applenotes://\(action)")!
             .appending(queryItems: [URLQueryItem(name: "identifier", value: identifier)])
     }
 }

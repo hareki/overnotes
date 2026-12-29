@@ -40,6 +40,23 @@ import Testing
         #expect(try await store.body(of: note).paragraphs.map(\.text) == ["See #travel"])
     }
 
+    @Test func readsTheFolderAroundANote() async throws {
+        sample.execute("UPDATE ZICCLOUDSYNCINGOBJECT SET ZISPINNED = 1, ZCREATIONDATE3 = 50 WHERE Z_PK = 20")
+        let contents = try await store.folderContents(around: "c")
+        #expect(Set(contents.notes.map(\.identifier)) == ["a", "c"])
+        #expect(contents.order == nil)
+        let pinned = try #require(contents.notes.first { $0.isPinned })
+        #expect(pinned.title == "")
+        #expect(pinned.created == Date(timeIntervalSinceReferenceDate: 50))
+        #expect(pinned.edited == Date(timeIntervalSinceReferenceDate: 100))
+
+        sample.execute("UPDATE ZICCLOUDSYNCINGOBJECT SET ZCUSTOMNOTESORTTYPEVALUE = 21 WHERE Z_PK = 3")
+        #expect(try await store.folderContents(around: "b").order == NoteOrder(.dateCreated, isReversed: true))
+        for unknown in ["e", "missing", "notes"] {
+            #expect(try await store.folderContents(around: unknown).notes.isEmpty)
+        }
+    }
+
     @Test func tellsAMissingPermissionFromOtherFailures() async throws {
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: sample.url.path)
         await #expect(throws: NoteStore.Failure.accessDenied) { try await store.changedLibrary() }
@@ -51,7 +68,7 @@ import Testing
     }
 }
 
-/// A database with made-up notes in the few columns that Quick Open reads.
+/// A database with made-up notes in the few columns that Overnotes reads.
 private final class SampleDatabase {
     let url = URL.temporaryDirectory.appending(path: "Overnotes-\(UUID().uuidString).sqlite")
     private var connection: OpaquePointer?
@@ -67,7 +84,8 @@ private final class SampleDatabase {
                 Z_PK INTEGER PRIMARY KEY, Z_ENT INTEGER, ZIDENTIFIER TEXT, ZMARKEDFORDELETION INTEGER,
                 ZNAME TEXT, ZTITLE2 TEXT, ZPARENT INTEGER, ZACCOUNT8 INTEGER, ZFOLDERTYPE INTEGER,
                 ZTITLE1 TEXT, ZSNIPPET TEXT, ZFOLDER INTEGER, ZMODIFICATIONDATE1 REAL, ZLASTOPENEDDATE REAL,
-                ZISPASSWORDPROTECTED INTEGER, ZNEEDSINITIALFETCHFROMCLOUD INTEGER, ZNOTE1 INTEGER, ZALTTEXT TEXT
+                ZISPASSWORDPROTECTED INTEGER, ZNEEDSINITIALFETCHFROMCLOUD INTEGER, ZNOTE1 INTEGER, ZALTTEXT TEXT,
+                ZISPINNED INTEGER, ZCREATIONDATE3 REAL, ZCUSTOMNOTESORTTYPEVALUE INTEGER
             );
             INSERT INTO ZICCLOUDSYNCINGOBJECT (Z_PK, Z_ENT, ZIDENTIFIER, ZNAME) VALUES (1, 14, 'account', 'iCloud');
             INSERT INTO ZICCLOUDSYNCINGOBJECT

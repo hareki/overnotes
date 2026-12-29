@@ -15,6 +15,7 @@ final class NotesSession {
     private var shortcuts: [NotesCommand: Shortcut] = [:]
     private var formatter: MarkdownFormatter?
     private let toolbar: SelectionToolbarController
+    private let navigator: NoteNavigator
     private var activations: [NotificationCenter.ObservationToken] = []
     private var following: ObservationTracking.Token?
     private var retry: Task<Void, Never>?
@@ -26,6 +27,7 @@ final class NotesSession {
         AXUIElementSetMessagingTimeout(application, 1)
         menu = NotesMenu(application: application)
         toolbar = SelectionToolbarController(application: application, menu: menu, preferences: preferences)
+        navigator = NoteNavigator(application: application, menu: menu)
 
         let workspace = NSWorkspace.shared, center = workspace.notificationCenter
         activations = [
@@ -40,6 +42,7 @@ final class NotesSession {
         retry?.cancel()
         formatter?.stop()
         toolbar.stop()
+        navigator.stop()
     }
 
     /// Switches the features on or off.
@@ -57,6 +60,7 @@ final class NotesSession {
         } else {
             toolbar.stop()
         }
+        if !isActive { navigator.stop() }
     }
 
     private func startFormatter() {
@@ -77,9 +81,11 @@ final class NotesSession {
             pid: process.processIdentifier, formatMenu: formatMenu, strikethrough: strikethrough, shortcuts: shortcuts)
     }
 
-    // MARK: For Quick Open and Settings
+    // MARK: For shortcuts and Settings
 
     func dismissToolbar() { toolbar.dismiss() }
+
+    func goToNote(_ step: ListStep) { navigator.go(step) }
 
     /// The note in the front window. Most of the time it has the focus, which saves a
     /// search through the window.
@@ -92,18 +98,11 @@ final class NotesSession {
         application.focusedWindow?.frame.flatMap(NSScreen.showing)
     }
 
-    /// Puts the caret in a note that Notes is about to show.
     func focusEditor(of note: String) async {
-        for _ in 0..<50 {
-            if let editor = NoteEditor(shownIn: application), editor.noteIdentifier == note {
-                editor.element.set(kAXFocusedAttribute, to: kCFBooleanTrue)
-                return
-            }
-            try? await Task.sleep(for: .milliseconds(20))
-        }
+        await NoteEditor.focus(note, in: application)
     }
 
-    func title(ofCommandWith shortcut: Shortcut) -> String? {
-        menu.title(ofCommandWith: shortcut)
+    func titles(ofCommandsWith shortcuts: Set<Shortcut>) -> [Shortcut: String] {
+        menu.titles(ofCommandsWith: shortcuts)
     }
 }

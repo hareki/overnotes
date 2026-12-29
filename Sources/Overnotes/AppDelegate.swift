@@ -6,7 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let preferences = Preferences()
     private var session: NotesSession?
     private var quickOpen: QuickOpenController?
-    private var hotKey: ScopedHotKey?
+    private var hotKeys: ScopedHotKeys?
     private var settings: SettingsWindow?
     private var menuBarItem: MenuBarItem?
     private var lifetime: NotesLifetime?
@@ -22,24 +22,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func start() async {
-        // First, so that the other copy lets go of the shortcut and the key tap.
+        // First, so that the other copy lets go of the shortcuts and the key tap.
         let hadSettingsOpen = await OtherCopies.quit()
 
         let quickOpen = QuickOpenController(
             preferences: preferences,
             didOpen: { [weak self] in await self?.follow($0) },
             openSettings: { [weak self] in self?.settings?.show() })
-        let hotKey = ScopedHotKey(preferences: preferences) { [weak self] in
-            self?.session?.dismissToolbar()
-            quickOpen.toggle(over: self?.session?.screen, openNote: self?.session?.shownNote)
-        }
+        let hotKeys = ScopedHotKeys(preferences: preferences) { [weak self] in self?.perform($0) }
         let settings = SettingsWindow { [weak self, preferences] in
             SettingsView(
-                preferences: preferences, hotKey: hotKey, access: NotesAccess(),
-                notesCommand: { self?.session?.title(ofCommandWith: $0) })
+                preferences: preferences, hotKeys: hotKeys, access: NotesAccess(),
+                notesCommands: { self?.session?.titles(ofCommandsWith: $0) ?? [:] })
         }
         self.quickOpen = quickOpen
-        self.hotKey = hotKey
+        self.hotKeys = hotKeys
         self.settings = settings
         menuBarItem = MenuBarItem(openSettings: settings.show)
         lifetime = NotesLifetime(
@@ -54,6 +51,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if hadSettingsOpen || !LaunchAgent.startedThisProcess { settings.show() }
         // Last: it may start a newer copy, which takes over the window only once it is open.
         try? LaunchAgent.repair()
+    }
+
+    private func perform(_ action: ShortcutAction) {
+        session?.dismissToolbar()
+        switch action {
+        case .quickOpen:
+            quickOpen?.toggle(over: session?.screen, openNote: session?.shownNote)
+        case .previousNote, .nextNote:
+            quickOpen?.close()
+            session?.goToNote(action == .nextNote ? .next : .previous)
+        }
     }
 
     private func follow(_ destination: NoteDestination) async {

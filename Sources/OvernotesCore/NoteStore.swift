@@ -43,6 +43,30 @@ public actor NoteStore {
         return try NoteBody(compressed: body, inlineTexts: Dictionary(inlineTexts) { $1 })
     }
 
+    /// Everything in the folder that has `note` in it. Empty when there is no such note.
+    public func folderContents(around note: String) throws -> FolderContents {
+        let rows = try database().rows("""
+            SELECT note.ZIDENTIFIER, IFNULL(note.ZTITLE1, ''), note.ZCREATIONDATE3, note.ZMODIFICATIONDATE1,
+                note.ZISPINNED, folder.ZCUSTOMNOTESORTTYPEVALUE
+            FROM (\(Self.shownNotes)) note
+                JOIN ZICCLOUDSYNCINGOBJECT folder ON folder.Z_PK = note.ZFOLDER
+            WHERE folder.Z_PK = (SELECT ZFOLDER FROM (\(Self.shownNotes)) WHERE ZIDENTIFIER = ?)
+            """, note) { row in
+            let note = FolderContents.Note(
+                identifier: row.text(0), title: row.text(1),
+                created: Date(timeIntervalSinceReferenceDate: row.double(2)),
+                edited: Date(timeIntervalSinceReferenceDate: row.double(3)), isPinned: row.integer(4) != 0)
+            return (note, NoteOrder(databaseValue: row.integer(5)))
+        }
+        return FolderContents(notes: rows.map(\.0), order: rows.first?.1)
+    }
+
+    private static let shownNotes = """
+        SELECT * FROM ZICCLOUDSYNCINGOBJECT
+        WHERE Z_ENT = (SELECT Z_ENT FROM Z_PRIMARYKEY WHERE Z_NAME = 'ICNote')
+            AND IFNULL(ZMARKEDFORDELETION, 0) = 0 AND IFNULL(ZNEEDSINITIALFETCHFROMCLOUD, 0) = 0
+        """
+
     /// Walks down from the accounts, which leaves out folders inside a deleted one.
     /// Folder type 1 is Recently Deleted, and 2 is a smart folder.
     private func folders(in database: Database) throws -> [NoteFolder] {
@@ -76,9 +100,7 @@ public actor NoteStore {
         try database.rows("""
             SELECT Z_PK, ZIDENTIFIER, IFNULL(NULLIF(ZTITLE1, ''), 'New Note'), ZSNIPPET, ZFOLDER,
                 MAX(IFNULL(ZMODIFICATIONDATE1, 0), IFNULL(ZLASTOPENEDDATE, 0)), ZISPASSWORDPROTECTED
-            FROM ZICCLOUDSYNCINGOBJECT
-            WHERE Z_ENT = (SELECT Z_ENT FROM Z_PRIMARYKEY WHERE Z_NAME = 'ICNote')
-                AND IFNULL(ZMARKEDFORDELETION, 0) = 0 AND IFNULL(ZNEEDSINITIALFETCHFROMCLOUD, 0) = 0
+            FROM (\(Self.shownNotes))
             """) { row in
             folders[row.integer(4)].map { folder in
                 NoteSummary(
@@ -120,11 +142,11 @@ private final class Database {
 
     /// Runs the query to its end, because an unfinished one would keep Notes from
     /// tidying up its write-ahead log.
-    func rows<Value>(_ sql: String, _ key: Int64? = nil, _ read: (Row) -> Value) throws -> [Value] {
+    func rows<Value>(_ sql: String, _ key: (any Key)? = nil, _ read: (Row) -> Value) throws -> [Value] {
         var statement: OpaquePointer?
         defer { sqlite3_finalize(statement) }
         guard sqlite3_prepare_v2(handle, sql, -1, &statement, nil) == SQLITE_OK, let statement else { throw failure }
-        if let key { sqlite3_bind_int64(statement, 1, key) }
+        key?.bind(to: statement)
 
         var values: [Value] = []
         while true {
@@ -137,6 +159,11 @@ private final class Database {
     }
 
     private var failure: NoteStore.Failure { .unreadable(String(cString: sqlite3_errmsg(handle))) }
+
+    /// What a query looks for, in place of its question mark.
+    protocol Key {
+        func bind(to statement: OpaquePointer)
+    }
 
     struct Row {
         let statement: OpaquePointer
@@ -153,5 +180,17 @@ private final class Database {
                 Data(bytes: $0, count: Int(sqlite3_column_bytes(statement, column)))
             } ?? Data()
         }
+    }
+}
+
+extension Int64: Database.Key {
+    fileprivate func bind(to statement: OpaquePointer) { sqlite3_bind_int64(statement, 1, self) }
+}
+
+extension String: Database.Key {
+    fileprivate func bind(to statement: OpaquePointer) {
+        // Has SQLite make a copy, because the string is gone after this call.
+        let copies = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+        sqlite3_bind_text(statement, 1, self, -1, copies)
     }
 }

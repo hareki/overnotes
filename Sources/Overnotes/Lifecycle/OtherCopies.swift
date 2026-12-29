@@ -4,7 +4,7 @@ import AppKit
 /// when Notes opens, even if the user has already opened Overnotes by hand.
 @MainActor
 enum OtherCopies {
-    /// Quits them and returns once they are gone, because they hold the shortcut
+    /// Quits them and returns once they are gone, because they hold the shortcuts
     /// until then. The newest copy wins: launchd restarts its own for as long as
     /// Notes runs.
     ///

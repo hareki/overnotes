@@ -5,7 +5,6 @@ import OvernotesCore
 
 /// The text area that shows a note.
 struct NoteEditor {
-    private static let identifierPrefix = "Note[id="
     private static let longestPrefix = 2000
 
     let element: AXUIElement
@@ -20,28 +19,41 @@ struct NoteEditor {
 
     /// The editor in the front window, whether or not it has focus.
     init?(shownIn application: AXUIElement) {
-        func search(_ element: AXUIElement, depth: Int) -> NoteEditor? {
-            let role = element.role
-            if role == kAXTextAreaRole, let editor = NoteEditor(element) { return editor }
-            // Notes and folders are listed in these. They can be long, and hold no editor.
-            let lists = [kAXOutlineRole, kAXTableRole, kAXListRole]
-            guard depth > 0, !lists.contains(role ?? "") else { return nil }
-            for child in element.children {
-                if let editor = search(child, depth: depth - 1) { return editor }
-            }
-            return nil
+        // Notes and folders are listed in these. They can be long, and hold no editor.
+        let lists: Set = [kAXOutlineRole, kAXTableRole, kAXListRole]
+        let editor = application.focusedWindow?.firstDescendant(depth: 6, notInside: lists) { element, role in
+            role == kAXTextAreaRole ? NoteEditor(element) : nil
         }
-        guard let window = application.focusedWindow, let editor = search(window, depth: 6) else { return nil }
+        guard let editor else { return nil }
         self = editor
     }
 
     private init?(_ element: AXUIElement) {
-        guard element.role == kAXTextAreaRole,
-              let identifier: String = element.value(kAXIdentifierAttribute),
-              identifier.hasPrefix(Self.identifierPrefix)
-        else { return nil }
+        guard element.role == kAXTextAreaRole, let identifier = Self.noteIdentifier(of: element) else { return nil }
         self.element = element
-        noteIdentifier = String(identifier.dropFirst(Self.identifierPrefix.count).dropLast())
+        noteIdentifier = identifier
+    }
+
+    /// The note that an editor or a cell in the list is for, from an identifier such as
+    /// "ICMNoteListCell, Note[id=…]".
+    static func noteIdentifier(of element: AXUIElement) -> String? {
+        guard let identifier: String = element.value(kAXIdentifierAttribute),
+              let start = identifier.range(of: "Note[id=")?.upperBound
+        else { return nil }
+        return String(identifier[start...].prefix { $0 != "]" })
+    }
+
+    /// Puts the caret in a note that Notes is about to show. Returns whether it came to that.
+    @MainActor @discardableResult
+    static func focus(_ note: String, in application: AXUIElement) async -> Bool {
+        for _ in 0..<50 where !Task.isCancelled {
+            if let editor = NoteEditor(shownIn: application), editor.noteIdentifier == note {
+                editor.element.set(kAXFocusedAttribute, to: kCFBooleanTrue)
+                return true
+            }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return false
     }
 
     var selection: Range<Int>? { element.range(kAXSelectedTextRangeAttribute) }

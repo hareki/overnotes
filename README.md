@@ -5,13 +5,16 @@
 
 # Overnotes
 
-A small companion for Apple Notes on macOS 27.3. It adds three things and stays out of the way otherwise:
+A small companion for Apple Notes on macOS 27.3. It adds four things and stays out of the way otherwise:
 
 - **Markdown as you type.** Finish a marker and the text becomes native Notes formatting in one step.
 - **A formatting toolbar** in Liquid Glass above selected text, with Writing Tools first.
 - **Quick Open**, a panel that finds a note or folder and jumps to it.
+- **Next and previous note**, in the order of the list.
 
 macOS starts Overnotes when Notes opens, and it ends when Notes quits. Nothing runs in between.
+
+Quick Open and the next and previous note have no shortcuts at first. Set the ones you want in Settings.
 
 ## Markdown
 
@@ -51,14 +54,22 @@ Select text in Notes. The buttons show which styles the selection has, and a sec
   <img src="docs/quick-open-light.png" width="880" alt="Quick Open with a list of notes and a preview of the selected one">
 </picture>
 
-Press Command-O in Notes. The shortcut works only while Notes is the active app.
+Press the shortcut you set for it, such as Command-O. It works only while Notes is the active app.
 
 - **Up, Down**: move the selection (also Control-P and Control-N)
 - **Return**: open. With an empty search, that is the note you were in before.
 - **Command-Y**: show or hide the preview
 - **Escape**: close
 
-The gear opens Settings, and so do the icon in the menu bar and opening Overnotes again from Finder or Spotlight. There you can change the shortcut and switch Markdown, the toolbar and animations on or off.
+The gear opens Settings, and so do the icon in the menu bar and opening Overnotes again from Finder or Spotlight. There you can set the shortcuts and switch Markdown, the toolbar and animations on or off.
+
+## Next and previous note
+
+Press the shortcuts you set for them, such as Command-] for the note below in the list and Command-[ for the one above. After the last note comes the first. Like the one for Quick Open, they work only while Notes is the active app.
+
+They follow the list as Notes shows it, so also in a smart folder, a tag or search results. While there is no list, such as with a note open from the gallery, they go through the folder of the open note in the order that is set for it.
+
+A shortcut that Notes uses itself no longer reaches Notes, and Settings tells you which command that is. Command-] and Command-[ change the indentation, for example, which Tab and Shift-Tab still do in lists.
 
 ## Install
 
@@ -71,7 +82,7 @@ scripts/install.sh
 Then allow two things in System Settings > Privacy & Security:
 
 1. **System & App Protection Override**: add Overnotes, click Choose Apps, pick Notes, and set it to Always.
-2. **Full Disk Access**: add Overnotes, click Choose Folders, and pick `~/Library/Group Containers/group.com.apple.notes`. Quick Open reads the note list there and never writes to it.
+2. **Full Disk Access**: add Overnotes, click Choose Folders, and pick `~/Library/Group Containers/group.com.apple.notes`. Quick Open and the shortcuts for the next and previous note read the note list there, and never write to it.
 
 `scripts/uninstall.sh` removes the app and its launch agent.
 

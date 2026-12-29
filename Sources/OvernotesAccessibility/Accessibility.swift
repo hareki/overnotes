@@ -39,6 +39,22 @@ extension AXUIElement {
         return pid
     }
 
+    /// The first match in this element and what it contains, down to `depth` levels.
+    /// - Parameters:
+    ///   - roles: Elements not worth looking into. Lists can be long.
+    ///   - match: Gets an element and its role.
+    package func firstDescendant<Match>(
+        depth: Int, notInside roles: Set<String>, where match: (AXUIElement, String?) -> Match?
+    ) -> Match? {
+        let role = role
+        if let found = match(self, role) { return found }
+        guard depth > 0, !roles.contains(role ?? "") else { return nil }
+        for child in children {
+            if let found = child.firstDescendant(depth: depth - 1, notInside: roles, where: match) { return found }
+        }
+        return nil
+    }
+
     package static func cast(_ value: Any) -> AXUIElement? {
         let object = value as CFTypeRef
         guard CFGetTypeID(object) == AXUIElementGetTypeID() else { return nil }
