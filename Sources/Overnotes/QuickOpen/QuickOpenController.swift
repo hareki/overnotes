@@ -36,7 +36,7 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
             self?.open($0)
         }
         model.start()
-        let panel = GlassPanel(takesKeyFocus: true, content: QuickOpenView(
+        let panel = GlassPanel(takesKeyFocus: true, stretch: .sheet, content: QuickOpenView(
             model: model,
             close: { [weak self] in self?.close() },
             openSettings: { [weak self] in
@@ -56,7 +56,9 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
         isOpening = false
         model?.stop()
         model = nil
-        panel.close()
+        // It stays for a moment, and must not close the next one.
+        panel.delegate = nil
+        panel.disappear(animated: preferences.showsAnimations)
     }
 
     func windowDidResignKey(_ notification: Notification) {
@@ -68,7 +70,7 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
         isOpening = true
         // Looks closed at once, but catches what is typed before the note appears.
         // Notes would put it into the note it still shows.
-        panel.fade(to: 0, over: 0.12)
+        panel.dissolve(animated: preferences.showsAnimations)
         Task {
             if (try? await NSWorkspace.shared.open(destination.url, configuration: .init())) != nil {
                 await didOpen(destination)

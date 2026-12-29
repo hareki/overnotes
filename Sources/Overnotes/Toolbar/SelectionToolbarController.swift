@@ -19,10 +19,10 @@ final class SelectionToolbarController {
     /// The selection to leave alone until it changes.
     private var dismissed: Range<Int>?
     private var scrollMonitor: Any?
-    private var isScrolling = false
     private lazy var panel = GlassPanel(
         takesKeyFocus: false,
-        content: SelectionToolbar(model: model) { [unowned self] in perform($0) })
+        stretch: .bar,
+        content: SelectionToolbar(model: model) { [weak self] in self?.perform($0) })
 
     init(application: AXUIElement, menu: NotesMenu, preferences: Preferences) {
         self.application = application
@@ -85,15 +85,13 @@ final class SelectionToolbarController {
     }
 
     private func show() {
-        if panel.isVisible, !isScrolling { return }
-        isScrolling = false
+        if panel.isPresented { return }
         panel.appear(animated: preferences.showsAnimations)
         guard scrollMonitor == nil else { return }
         scrollMonitor = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [unowned self] _ in
             // A separate window can only trail behind scrolling text, so wait it out.
             MainActor.assumeIsolated {
-                if !isScrolling { panel.fade(to: 0, over: 0) }
-                isScrolling = true
+                panel.disappear(animated: false)
                 scheduleUpdate()
             }
         }
@@ -101,7 +99,7 @@ final class SelectionToolbarController {
 
     private func hide() {
         guard scrollMonitor != nil else { return }
-        panel.orderOut(nil)
+        panel.disappear(animated: preferences.showsAnimations)
         scrollMonitor.map(NSEvent.removeMonitor)
         scrollMonitor = nil
     }

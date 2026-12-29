@@ -6,26 +6,40 @@ import SwiftUI
 typealias ViewState = SwiftUI.State
 
 /// A borderless panel for Liquid Glass content that floats above Notes and leaves
-/// Notes the active app.
+/// Notes the active app. It comes and goes the way Spotlight does.
 ///
-/// Glass draws its own shadow, so pad the content to give it room. Clicks on the
-/// transparent padding reach the window below, unless `ignoresMouseEvents` is ever
-/// assigned.
+/// Glass draws its own shadow, so pad the content to give it room, also for the stretch.
+/// Clicks on the transparent padding reach the window below, unless `ignoresMouseEvents`
+/// is ever assigned.
 final class GlassPanel: NSPanel {
-    private static let entrance: TimeInterval = 0.18
+    /// The size that the content comes from and leaves for, relative to its own.
+    struct Stretch {
+        let width: CGFloat
+        let height: CGFloat
+        /// Of the spring on the way in. The height always bounces by 0.32.
+        let widthBounce: CGFloat
 
-    /// Whether the panel fades in and out and grows into place.
-    private var isAnimated: Bool { animationBehavior != .none }
+        /// Spotlight before it has results.
+        static let bar = Stretch(width: 1.12, height: 0.95, widthBounce: 0.41)
+        /// Spotlight with results.
+        static let sheet = Stretch(width: 1.12, height: 1.12, widthBounce: 0.32)
+    }
+
+    /// Turns false when the panel starts to leave, a moment before `isVisible` does.
+    private(set) var isPresented = false
 
     private let takesKeyFocus: Bool
+    private let stretch: Stretch
 
-    init(takesKeyFocus: Bool, content: some View) {
+    init(takesKeyFocus: Bool, stretch: Stretch, content: some View) {
         self.takesKeyFocus = takesKeyFocus
+        self.stretch = stretch
         super.init(
             contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         contentView = FirstMouseHostingView(rootView: content)
         isOpaque = false
         backgroundColor = .clear
+        alphaValue = 0
         hasShadow = false
         level = .floating
         hidesOnDeactivate = false
@@ -35,46 +49,93 @@ final class GlassPanel: NSPanel {
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .transient]
     }
 
-    /// Shows the panel, or shows it again after `fade(to: 0)`.
     func appear(animated: Bool) {
-        // AppKit fades out on `orderOut`. Its own ways to appear are barely visible or
-        // far too much for a small panel.
-        animationBehavior = animated ? .utilityWindow : .none
-        fade(to: animated ? 0 : 1, over: 0)
+        isPresented = true
+        // Left over from the last time. Nothing is blurred on the way in.
+        if Self.canBlur { setValue(0, forKey: Self.blurRadius) }
         if takesKeyFocus { makeKeyAndOrderFront(nil) } else { orderFrontRegardless() }
-        guard animated else { return }
-        fade(to: 1, over: Self.entrance)
-        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { grow() }
+        // Draws the content first, which would otherwise take up the start of the fade.
+        CATransaction.flush()
+        transition(animated: animated)
     }
 
-    /// Replaces a fade in progress, which assigning `alphaValue` would not. Takes no
-    /// time when animations are off.
-    func fade(to alpha: CGFloat, over duration: TimeInterval) {
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = isAnimated ? duration : 0
-            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            animator().alphaValue = alpha
+    /// Gives the keyboard back at once, and leaves the screen after it dissolved.
+    func disappear(animated: Bool) {
+        // Not meant to be called, but Spotlight does it too, and `orderOut` comes later.
+        if isKeyWindow { resignKey() }
+        isPresented = false
+        transition(animated: animated) { [self] in
+            // It may have been called back in the meantime.
+            if !isPresented { orderOut(nil) }
         }
     }
 
-    private func grow() {
-        guard let layer = contentView?.layer else { return }
-        // View layers are anchored in a corner, so move the center there and back.
-        let center = CGPoint(x: layer.bounds.midX, y: layer.bounds.midY)
-        var start = CATransform3DMakeTranslation(center.x, center.y, 0)
-        start = CATransform3DScale(start, 0.95, 0.95, 1)
-        start = CATransform3DTranslate(start, -center.x, -center.y, 0)
+    /// Only looks closed: the panel keeps the keyboard until it disappears.
+    func dissolve(animated: Bool) {
+        isPresented = false
+        transition(animated: animated)
+    }
 
-        let growth = CABasicAnimation(keyPath: "transform")
-        growth.fromValue = start
-        growth.toValue = CATransform3DIdentity
-        growth.duration = Self.entrance
-        growth.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        layer.add(growth, forKey: "grow")
+    // MARK: Motion
+
+    private static let stretching = "stretching"
+    /// A private NSWindow property.
+    private static let blurRadius = "contentBlurRadius"
+    private static let canBlur = instancesRespond(to: Selector(("_setContentBlurRadius:")))
+
+    /// Moves as Spotlight does, with the same springs. Unlike Spotlight, it goes on from
+    /// where it is when it interrupts the opposite transition.
+    private func transition(animated: Bool, completion: @escaping @MainActor @Sendable () -> Void = {}) {
+        let animated = animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        if animated { stretchContent() } else { contentView?.layer?.removeAnimation(forKey: Self.stretching) }
+
+        let fade = CASpringAnimation(perceptualDuration: 0.28, bounce: 0.41)
+        let blur = CASpringAnimation(perceptualDuration: 0.51, bounce: 0.05)
+        // When the fade first arrives. It only swings around its target after that.
+        fade.duration = 0.1215
+        blur.duration = fade.duration
+        animations = animated ? ["alphaValue": fade, Self.blurRadius: blur] : [:]
+        // Unlike plain assignments, the animator replaces a transition in progress.
+        NSAnimationContext.runAnimationGroup { context in
+            if !animated { context.duration = 0 }
+            animator().alphaValue = isPresented ? 1 : 0
+            if Self.canBlur { animator().setValue(isPresented ? 0 : 25, forKey: Self.blurRadius) }
+        } completionHandler: {
+            MainActor.assumeIsolated(completion)
+        }
+    }
+
+    private func stretchContent() {
+        guard let layer = contentView?.layer else { return }
+        let current = layer.animation(forKey: Self.stretching) == nil ? nil : layer.presentation()
+
+        func springs(_ axis: String, scale: CGFloat, length: CGFloat, bounce: CGFloat) -> [CASpringAnimation] {
+            // View layers are anchored in a corner, so the center has to be moved back.
+            [("scale", scale, 1), ("translation", (1 - scale) * length / 2, 0)].map { property, stretched, normal in
+                let spring = isPresented
+                    ? CASpringAnimation(perceptualDuration: 0.28, bounce: bounce)
+                    : CASpringAnimation(perceptualDuration: 0.45, bounce: 0.05)
+                let path = "transform.\(property).\(axis)"
+                spring.keyPath = path
+                spring.fromValue = current?.value(forKeyPath: path) ?? (isPresented ? stretched : normal)
+                spring.toValue = isPresented ? normal : stretched
+                return spring
+            }
+        }
+
+        let springs = springs("x", scale: stretch.width, length: layer.bounds.width, bounce: stretch.widthBounce)
+            + springs("y", scale: stretch.height, length: layer.bounds.height, bounce: 0.32)
+        let group = CAAnimationGroup()
+        group.animations = springs
+        group.duration = springs.map(\.duration).max()!
+        layer.add(group, forKey: Self.stretching)
     }
 
     override var canBecomeKey: Bool { takesKeyFocus }
     override var canBecomeMain: Bool { false }
+
+    /// AppKit would push the transparent padding below the menu bar, and the content with it.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
     /// A private NSWindow property. Without it, glass looks inactive whenever
     /// another app is frontmost, which is always the case here.

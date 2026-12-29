@@ -7,8 +7,8 @@ final class SelectionToolbarModel {
 }
 
 struct SelectionToolbar: View {
-    /// Room for the shadow that glass draws around itself.
-    static let margin: CGFloat = 24
+    /// Room for the shadow that glass draws around itself, and for the panel to stretch it.
+    static let margin: CGFloat = 44
 
     let model: SelectionToolbarModel
     let perform: (NotesCommand) -> Void
