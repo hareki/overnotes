@@ -8,13 +8,16 @@ public struct NoteBody: Equatable, Sendable {
         public enum Style: UInt64, Sendable {
             case title = 0, heading, subheading, body, monostyled
             case bulleted = 100, dashed, numbered, checklist
+
+            fileprivate var isHeading: Bool { [.title, .heading, .subheading].contains(self) }
         }
         public enum Alignment: UInt64, Sendable { case natural, center, right, justified }
 
         public var style = Style.body
         public var alignment = Alignment.natural
         public var indent = 0
-        public var isQuote = false
+        /// How many block quotes the paragraph is in.
+        public var quoteLevel = 0
         public var isChecked = false
         /// The number a numbered list shows in front of this paragraph.
         public var number: Int?
@@ -30,14 +33,25 @@ public struct NoteBody: Equatable, Sendable {
             case accent
         }
 
+        /// A font picked by hand. What is nil comes from the style of the paragraph.
+        public struct CustomFont: Equatable, Sendable {
+            public var name: String?
+            public var size: Double?
+        }
+
         public var run: StyledRun
         public var tint: Tint?
+        public var customFont: CustomFont?
+        /// 1 for superscript, -1 for subscript, and further from 0 for one inside another.
+        public var superscript = 0
+        public var isNoteLink = false
     }
 
     public struct Unreadable: Error {}
 
     /// The attachment type of a horizontal line.
     public static let divider = inlineTypes + "dividerline"
+    fileprivate static let noteLink = inlineTypes + "link"
     fileprivate static let inlineTypes = "com.apple.notes.inlinetextattachment."
 
     /// Consecutive monostyled lines are one paragraph, because Notes draws them as
@@ -52,32 +66,38 @@ public struct NoteBody: Equatable, Sendable {
         else { throw Unreadable() }
 
         var list = ListCounter()
-        var current: Paragraph?
+        var line: [(text: String, run: ProtobufMessage)] = []
+        func paragraph(styledBy run: ProtobufMessage) throws -> Paragraph {
+            var paragraph = try Paragraph(run.message(2), in: &list)
+            for (text, run) in line { try paragraph.append(text, from: run, inlineTexts: inlineTexts) }
+            return paragraph
+        }
+
         var start = text.startIndex
         for run in try string.messages(5) {
             guard let length = run.integer(1).flatMap(Int.init(exactly:)),
                   let end = text.index(start, offsetBy: length, limitedBy: text.endIndex)
             else { throw Unreadable() }
 
-            let lines = text[start..<end].split(separator: 0x0A, omittingEmptySubsequences: false)
-            for (index, line) in lines.enumerated() {
+            let pieces = text[start..<end].split(separator: 0x0A, omittingEmptySubsequences: false)
+            for (index, piece) in pieces.enumerated() {
+                // Merging edits from two devices can leave a line with several paragraph styles.
+                // Notes goes by the one of the line break.
                 if index > 0 {
-                    try append(current ?? Paragraph(run.message(2), in: &list))
-                    current = nil
+                    append(try paragraph(styledBy: run))
+                    line = []
                 }
-                guard !line.isEmpty else { continue }
-                var paragraph = try current ?? Paragraph(run.message(2), in: &list)
-                try paragraph.append(String(decoding: line, as: UTF16.self), from: run, inlineTexts: inlineTexts)
-                current = paragraph
+                if !piece.isEmpty { line.append((String(decoding: piece, as: UTF16.self), run)) }
             }
             start = end
         }
-        if let current { append(current) }
+        // The last line has no line break, and Notes goes by its first run.
+        if let first = line.first { append(try paragraph(styledBy: first.run)) }
     }
 
     private mutating func append(_ paragraph: Paragraph) {
         guard let last = paragraphs.last, last.style == .monostyled, paragraph.style == .monostyled,
-              last.isQuote == paragraph.isQuote
+              last.quoteLevel == paragraph.quoteLevel
         else { return paragraphs.append(paragraph) }
         paragraphs[paragraphs.count - 1].spans += [Span(run: StyledRun("\n"))] + paragraph.spans
         paragraphs[paragraphs.count - 1].attachments += paragraph.attachments
@@ -97,9 +117,12 @@ extension NoteBody.Paragraph {
     fileprivate init(_ message: ProtobufMessage?, in list: inout ListCounter) throws {
         style = message?.integer(1).flatMap(Style.init) ?? .body
         alignment = message?.integer(2).flatMap(Alignment.init) ?? .natural
-        indent = Int(min(message?.integer(4) ?? 0, 16))
         isChecked = try message?.message(5)?.integer(2) == 1
-        isQuote = message?.integer(8) ?? 0 > 0
+        quoteLevel = Int(min(message?.integer(8) ?? 0, 16))
+        // A list item that becomes a heading or code keeps its indent, but Notes shows it only
+        // for a heading in a quote.
+        let showsIndent = style.isHeading ? quoteLevel > 0 : style != .monostyled
+        indent = showsIndent ? Int(min(message?.integer(4) ?? 0, 16)) : 0
         number = list.number(for: style, indent: indent, first: message?.integer(7).flatMap(Int.init(exactly:)))
     }
 
@@ -107,11 +130,14 @@ extension NoteBody.Paragraph {
         _ text: String, from run: ProtobufMessage, inlineTexts: [String: String]
     ) throws {
         guard let attachment = try run.message(12) else {
-            return spans.append(try NoteBody.Span(text, styledBy: run))
+            return spans.append(try NoteBody.Span(text, styledBy: run, in: style))
         }
         let type = attachment.string(2) ?? ""
         if let text = attachment.string(1).flatMap({ inlineTexts[$0] }) {
-            spans.append(NoteBody.Span(run: StyledRun(text), tint: .accent))
+            var span = try NoteBody.Span(text, styledBy: run, in: style)
+            span.tint = .accent
+            span.isNoteLink = type == NoteBody.noteLink
+            spans.append(span)
         } else if type == NoteBody.divider || !type.hasPrefix(NoteBody.inlineTypes) {
             attachments.append(type)
         }
@@ -119,18 +145,32 @@ extension NoteBody.Paragraph {
 }
 
 extension NoteBody.Span {
-    fileprivate init(_ text: String, styledBy message: ProtobufMessage) throws {
+    fileprivate init(
+        _ text: String, styledBy message: ProtobufMessage, in style: NoteBody.Paragraph.Style
+    ) throws {
         run = StyledRun(text)
-        let emphasis = message.integer(5) ?? 0
+        customFont = try message.message(3).map(CustomFont.init)
+        // Titles and headings are bold unless the text says otherwise or has its own font.
+        let isBoldByDefault = customFont == nil && style.isHeading
+        let emphasis = message.integer(5) ?? (isBoldByDefault ? 1 : 0)
         run.bold = emphasis & 1 != 0
         run.italic = emphasis & 2 != 0
         run.underline = message.integer(6) ?? 0 != 0
         run.strikethrough = message.integer(7) ?? 0 != 0
+        superscript = message.integer(8).flatMap { Int(exactly: Int64(bitPattern: $0)) } ?? 0
         run.link = message.string(9).flatMap(URL.init(string:))
         run.highlight = message.integer(14).flatMap(StyledRun.Highlight.init)
         tint = try message.message(10).map {
             .rgb(red: $0.float(1) ?? 0, green: $0.float(2) ?? 0, blue: $0.float(3) ?? 0)
         }
+    }
+}
+
+extension NoteBody.Span.CustomFont {
+    /// Names of system fonts start with a dot, and a size of 0 stands for none.
+    fileprivate init(_ message: ProtobufMessage) {
+        name = message.string(1).flatMap { $0.isEmpty || $0.hasPrefix(".") ? nil : $0 }
+        size = message.float(2).flatMap { $0 > 0 ? $0 : nil }
     }
 }
 

@@ -62,7 +62,7 @@ struct PreviewPane: View {
     }
 
     private func title(_ destination: NoteDestination) -> some View {
-        Text(destination.title).font(.title2.bold())
+        Text(destination.title).font(.noteTitle)
     }
 }
 

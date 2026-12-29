@@ -47,13 +47,63 @@ import Testing
         #expect(inline.compactMap(\.highlight) == [.purple, .pink, .orange, .mint, .blue])
         #expect(inline.last?.link == URL(string: "https://example.com/a?b=c"))
 
-        #expect(body.paragraphs.map(\.isQuote).firstIndex(of: true) == 5)
+        #expect(body.paragraphs.map(\.quoteLevel) == [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0])
         #expect(body.paragraphs[8].number == 5)
         #expect(body.paragraphs[8].indent == 2)
         #expect(body.paragraphs[9].isChecked)
         #expect(!body.paragraphs[10].isChecked)
         #expect(body.paragraphs[11].attachments == ["com.apple.notes.table"])
         #expect(body.paragraphs[12].spans.first?.tint == .rgb(red: 1, green: 0, blue: 0))
+        #expect(body.paragraphs[12].spans.map(\.superscript) == [0, 1, 0])
+        #expect(body.paragraphs[12].spans.map(\.customFont) == [nil, nil, .init(name: "Menlo-Regular", size: 18)])
+    }
+
+    @Test func headingsAreBoldUnlessTheTextSaysOtherwise() throws {
+        let headings: [Style] = [.title, .heading, .subheading]
+        #expect(try NoteBody(headings.map { Run("a\n", $0) }).isBold == [true, true, true])
+        #expect(try NoteBody(headings.map { Run("a\n", $0, emphasis: 0) }).isBold == [false, false, false])
+        #expect(try NoteBody(headings.map { Run("a\n", $0, emphasis: 2) }).isBold == [false, false, false])
+        #expect(try NoteBody(headings.map { Run("a\n", $0, font: ("Georgia", 0)) }).isBold == [false, false, false])
+        // What Notes stores for a part of a heading that is no longer bold.
+        #expect(try NoteBody([Run("a", .heading, font: (".SFNS-Regular", 0))]).isBold == [false])
+        #expect(try NoteBody([Run("a\n", .body), Run("a\n", .body, emphasis: 1)]).isBold == [false, true])
+    }
+
+    @Test func leavesSystemFontsAndMissingSizesToTheStyle() throws {
+        let body = try NoteBody([
+            Run("a", .body, font: (".SFNS-Regular", 18)), Run("b", .body, font: ("Georgia", 0)), Run("c", .body),
+        ])
+        #expect(body.paragraphs[0].spans.map(\.customFont) == [
+            .init(name: nil, size: 18), .init(name: "Georgia", size: nil), nil,
+        ])
+    }
+
+    @Test func readsSuperscriptAndSubscript() throws {
+        let body = try NoteBody([Run("H", .body), Run("2", .body, superscript: -1), Run("O", .body, superscript: 2)])
+        #expect(body.paragraphs[0].spans.map(\.superscript) == [0, -1, 2])
+    }
+
+    @Test func showsIndentOnlyWhereNotesDoes() throws {
+        let styles: [Style] = [.title, .heading, .subheading, .monostyled, .body, .bulleted]
+        let body = try NoteBody(styles.map { Run("a\n", $0, indent: 1) })
+        #expect(body.paragraphs.map(\.indent) == [0, 0, 0, 0, 1, 1])
+        let quote = try NoteBody(styles.map { Run("a\n", $0, indent: 1, quoteLevel: 1) })
+        #expect(quote.paragraphs.map(\.indent) == [1, 1, 1, 0, 1, 1])
+    }
+
+    @Test func joinsMonostyledLinesOfTheSameQuoteLevel() throws {
+        let body = try NoteBody([0, 1, 1, 2, .max].map { Run("a\n", .monostyled, quoteLevel: $0) })
+        #expect(body.paragraphs.map(\.text) == ["a", "a\na", "a", "a"])
+        #expect(body.paragraphs.map(\.quoteLevel) == [0, 1, 2, 16])
+    }
+
+    @Test func stylesALineWithSeveralParagraphStylesLikeNotes() throws {
+        let body = try NoteBody([
+            Run("typed on one device, ", .body), Run("made a heading on another\n", .heading),
+            Run("last line, ", .heading), Run("without a line break", .body),
+        ])
+        #expect(body.paragraphs.map(\.style) == [.heading, .heading])
+        #expect(body.paragraphs.map(\.spans.count) == [2, 2])
     }
 
     @Test func countsNumbersPerLevel() throws {
@@ -76,14 +126,17 @@ import Testing
     @Test func showsInlineTextsInPlace() throws {
         let runs = [
             Run("Trip ", .body),
-            Run("\u{FFFC}", .body, attachment: ("tag", "com.apple.notes.inlinetextattachment.hashtag")),
+            Run("\u{FFFC}", .body, emphasis: 1, attachment: ("tag", "com.apple.notes.inlinetextattachment.hashtag")),
             Run("\u{FFFC}", .body, attachment: ("sum", "com.apple.notes.inlinetextattachment.calculateresult")),
+            Run("\u{FFFC}", .body, attachment: ("note", "com.apple.notes.inlinetextattachment.link")),
             Run("\n", .body),
             Run("\u{FFFC}\n", .body, attachment: ("line", NoteBody.divider)),
         ]
-        let body = try NoteBody(runs, inlineTexts: ["tag": "#travel"])
-        #expect(body.paragraphs.map(\.text) == ["Trip #travel", ""])
-        #expect(body.paragraphs[0].spans.last?.tint == .accent)
+        let body = try NoteBody(runs, inlineTexts: ["tag": "#travel", "note": "Packing"])
+        #expect(body.paragraphs.map(\.text) == ["Trip #travelPacking", ""])
+        #expect(body.paragraphs[0].spans.map(\.tint) == [nil, .accent, .accent])
+        #expect(body.paragraphs[0].spans.map(\.run.bold) == [false, true, false])
+        #expect(body.paragraphs[0].spans.map(\.isNoteLink) == [false, false, true])
         #expect(body.paragraphs.map(\.attachments) == [[], [NoteBody.divider]])
     }
 
@@ -101,15 +154,24 @@ struct Run {
     let text: String
     let style: NoteBody.Paragraph.Style
     let indent: UInt64
+    let quoteLevel: UInt64
+    let emphasis: UInt64?
+    let font: (name: String, size: Float)?
+    let superscript: Int64?
     let attachment: (identifier: String, type: String)?
 
     init(
-        _ text: String, _ style: NoteBody.Paragraph.Style, indent: UInt64 = 0,
+        _ text: String, _ style: NoteBody.Paragraph.Style, indent: UInt64 = 0, quoteLevel: UInt64 = 0,
+        emphasis: UInt64? = nil, font: (name: String, size: Float)? = nil, superscript: Int64? = nil,
         attachment: (identifier: String, type: String)? = nil
     ) {
         self.text = text
         self.style = style
         self.indent = indent
+        self.quoteLevel = quoteLevel
+        self.emphasis = emphasis
+        self.font = font
+        self.superscript = superscript
         self.attachment = attachment
     }
 
@@ -138,7 +200,15 @@ struct Run {
             run.write(Self.message { paragraph in
                 paragraph.write(style.rawValue, field: 1)
                 paragraph.write(indent, field: 4)
+                paragraph.write(quoteLevel, field: 8)
             }, field: 2)
+            if let font {
+                let name = Self.message { $0.write(Data(font.name.utf8), field: 1) }
+                let size = withUnsafeBytes(of: font.size.bitPattern.littleEndian) { Data([2 << 3 | 5]) + $0 }
+                run.write(name + size, field: 3)
+            }
+            if let emphasis { run.write(emphasis, field: 5) }
+            if let superscript { run.write(UInt64(bitPattern: superscript), field: 8) }
             guard let attachment else { return }
             run.write(Self.message { info in
                 info.write(Data(attachment.identifier.utf8), field: 1)
@@ -155,6 +225,8 @@ struct Run {
 }
 
 extension NoteBody {
+    fileprivate var isBold: [Bool?] { paragraphs.map { $0.spans.first?.run.bold } }
+
     fileprivate init(_ runs: [Run], inlineTexts: [String: String] = [:]) throws {
         try self.init(compressed: Run.compress(runs), inlineTexts: inlineTexts)
     }
