@@ -16,6 +16,8 @@ struct NoteList {
         }
         guard let table else { return nil }
         self.table = table
+        // Selecting a row opens its note, which may take longer than other answers.
+        table.limitWaiting(to: 5)
     }
 
     var hasFocus: Bool { table.value(kAXFocusedAttribute) ?? false }

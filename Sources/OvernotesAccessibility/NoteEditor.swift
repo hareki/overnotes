@@ -9,12 +9,16 @@ package struct NoteEditor {
     package let element: AXUIElement
     /// The identifier that Notes' links and database use for the note.
     package let noteIdentifier: String
+    private var patience: Float?
 
     /// Fails when focus is somewhere else, such as the search field or a table.
-    package init?(focusedIn application: AXUIElement) {
-        guard let focused: AXUIElement = application.value(kAXFocusedUIElementAttribute), focused.role == kAXTextAreaRole
-        else { return nil }
+    /// - Parameter patience: How many seconds to wait for each answer, if not as long as usual.
+    package init?(focusedIn application: AXUIElement, patience: Float? = nil) {
+        guard let focused: AXUIElement = application.value(kAXFocusedUIElementAttribute) else { return nil }
+        if let patience { focused.limitWaiting(to: patience) }
+        guard focused.role == kAXTextAreaRole else { return nil }
         self.init(focused)
+        self.patience = patience
     }
 
     /// The editor in the front window, whether or not it has focus. Most of the time it has,
@@ -89,15 +93,22 @@ package struct NoteEditor {
     }
 
     /// The text with its styles, or nil if Notes does not tell. Links have their URL, where
-    /// Notes only names the element that knows it.
+    /// Notes only names the element that knows it. From the first one that does not answer on,
+    /// they are unknown.
     package func styledText(in range: Range<Int>) -> StyledText? {
         if let described: NSAttributedString = element.value(
             kAXAttributedStringForRangeParameterizedAttribute, for: range.axValue), described.length > 0 {
             let text = NSMutableAttributedString(attributedString: described)
             let all = NSRange(location: 0, length: described.length)
-            described.enumerateAttribute(.accessibilityLink, in: all) { link, range, _ in
-                guard let url = link.flatMap(AXUIElement.cast)?.value(kAXURLAttribute, as: URL.self) else { return }
-                text.addAttribute(.accessibilityLink, value: url, range: range)
+            described.enumerateAttribute(.accessibilityLink, in: all) { link, range, stop in
+                guard let link = link.flatMap(AXUIElement.cast) else { return }
+                if let patience { link.limitWaiting(to: patience) }
+                if let url: URL = link.value(kAXURLAttribute) {
+                    text.addAttribute(.accessibilityLink, value: url, range: range)
+                } else {
+                    // The wait for every other link would come on top.
+                    stop.pointee = true
+                }
             }
             return StyledText(described: text)
         }

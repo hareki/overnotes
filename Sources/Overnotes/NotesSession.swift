@@ -26,7 +26,7 @@ final class NotesSession {
         self.process = process
         self.preferences = preferences
         application = AXUIElementCreateApplication(process.processIdentifier)
-        AXUIElementSetMessagingTimeout(application, 1)
+        AXUIElement.limitWaiting(to: 1)
         menu = NotesMenu(application: application)
         toolbar = SelectionToolbarController(application: application, menu: menu, preferences: preferences)
         navigator = NoteNavigator(application: application, menu: menu)

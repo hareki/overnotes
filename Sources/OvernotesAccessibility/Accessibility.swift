@@ -24,8 +24,18 @@ extension AXUIElement {
         AXUIElementSetAttributeValue(self, attribute as CFString, value) == .success
     }
 
+    /// False if there is nothing to press. Without an answer in time, the press still arrives.
     package func press() -> Bool {
-        AXUIElementPerformAction(self, kAXPressAction as CFString) == .success
+        [.success, .cannotComplete].contains(AXUIElementPerformAction(self, kAXPressAction as CFString))
+    }
+
+    /// Sets how many seconds to wait for each answer, for this element only. macOS waits for
+    /// several.
+    package func limitWaiting(to seconds: Float) { AXUIElementSetMessagingTimeout(self, seconds) }
+
+    /// The same for every element that has no limit of its own.
+    package static func limitWaiting(to seconds: Float) {
+        AXUIElementCreateSystemWide().limitWaiting(to: seconds)
     }
 
     package var children: [AXUIElement] { value(kAXChildrenAttribute) ?? [] }

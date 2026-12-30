@@ -28,10 +28,7 @@ final class MarkdownFormatter: @unchecked Sendable {
         self.strikethrough = strikethrough
         fontMenu = strikethrough.parent
         currentShortcuts = Mutex(shortcuts)
-        AXUIElementSetMessagingTimeout(application, Self.patience)
-        for element in [formatMenu, strikethrough, fontMenu].compactMap(\.self) {
-            AXUIElementSetMessagingTimeout(element, Self.patience)
-        }
+        for element in [application, formatMenu, strikethrough, fontMenu] { element?.limitWaiting(to: Self.patience) }
         tap = KeyTap(pid: pid) { [self] in verdict(on: $0) }
         if tap == nil { return nil }
     }
@@ -308,9 +305,8 @@ final class MarkdownFormatter: @unchecked Sendable {
     }
 
     private func currentLine() -> Line? {
-        guard let editor = NoteEditor(focusedIn: application) else { return nil }
-        AXUIElementSetMessagingTimeout(editor.element, Self.patience)
-        guard let caret = editor.caret, !editor.isComposing, let prefix = editor.paragraphPrefix(upTo: caret)
+        guard let editor = NoteEditor(focusedIn: application, patience: Self.patience),
+              let caret = editor.caret, !editor.isComposing, let prefix = editor.paragraphPrefix(upTo: caret)
         else { return nil }
         return Line(editor: editor, caret: caret, prefix: prefix)
     }

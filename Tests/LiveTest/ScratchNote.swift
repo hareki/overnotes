@@ -30,7 +30,7 @@ final class ScratchNote {
         else { throw Interruption("Notes is not running") }
         self.notes = notes
         application = AXUIElementCreateApplication(notes.processIdentifier)
-        AXUIElementSetMessagingTimeout(application, 2)
+        application.limitWaiting(to: 2)
 
         let patience = ContinuousClock.now + .seconds(60)
         while Self.secondsSinceInput < 4 {
