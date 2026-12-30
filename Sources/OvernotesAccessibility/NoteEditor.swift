@@ -50,12 +50,32 @@ package struct NoteEditor {
     }
 
     /// Puts the caret in a note that Notes is about to show. Returns whether it came to that.
+    /// - Parameters:
+    ///   - previous: The note that Notes showed before, or nil if it showed none.
+    ///   - asksForPassword: Runs once Notes seems to ask for a password in place of showing the
+    ///     note. The search goes on, as a locked note can also be unlocked already.
     @MainActor @discardableResult
-    package static func focus(_ note: String, in application: AXUIElement) async -> Bool {
+    package static func focus(
+        _ note: String, after previous: String? = nil, in application: AXUIElement,
+        asksForPassword: (@MainActor () -> Void)? = nil
+    ) async -> Bool {
+        var asksForPassword = asksForPassword
+        // Another locked note may be asking for its own.
+        let previousField = asksForPassword == nil ? nil : application.focusedPasswordField
         for _ in 0..<50 where !Task.isCancelled {
-            if let editor = NoteEditor(shownIn: application), editor.noteIdentifier == note {
+            let editor = NoteEditor(shownIn: application)
+            if let editor, editor.noteIdentifier == note {
                 editor.element.set(kAXFocusedAttribute, to: kCFBooleanTrue)
                 return true
+            }
+            if editor == nil, let ask = asksForPassword {
+                let field = application.focusedPasswordField
+                // Without a window, Notes may just be too busy to answer.
+                let isPreviousGone = previous != nil && application.focusedWindow != nil
+                if isPreviousGone || (field != nil && field != previousField) {
+                    asksForPassword = nil
+                    ask()
+                }
             }
             try? await Task.sleep(for: .milliseconds(20))
         }

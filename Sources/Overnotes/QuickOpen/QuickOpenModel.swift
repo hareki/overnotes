@@ -17,8 +17,10 @@ final class QuickOpenModel {
     let noteZoom: Double
     let open: (NoteDestination) -> Void
 
+    /// The note that Notes showed when Quick Open appeared.
+    let openNote: String?
+
     private let store = NoteStore()
-    private let openNote: String?
     @ObservationIgnored private var library: NoteLibrary?
     @ObservationIgnored private var following: Task<Void, Never>?
     @ObservationIgnored private var searching: Task<Void, Never>?

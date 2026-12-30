@@ -8,8 +8,15 @@ import SwiftUI
 /// Everything it needs, down to the open database, exists only while it shows.
 @MainActor
 final class QuickOpenController: NSObject, NSWindowDelegate {
+    /// - Parameters:
+    ///   - previousNote: The note that Notes showed before, if any.
+    ///   - releaseKeyboard: Closes the panel early.
+    typealias DidOpen = @MainActor (
+        _ destination: NoteDestination, _ previousNote: String?, _ releaseKeyboard: @escaping @MainActor () -> Void
+    ) async -> Void
+
     private let preferences: Preferences
-    private let didOpen: (NoteDestination) async -> Void
+    private let didOpen: DidOpen
     private let openSettings: () -> Void
     private var panel: GlassPanel?
     private var model: QuickOpenModel?
@@ -18,11 +25,11 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
 
     /// - Parameters:
     ///   - didOpen: Runs once Notes has been told what to show. The panel keeps the
-    ///     keyboard until it returns.
+    ///     keyboard until it returns, or releases it.
     ///   - openSettings: Runs for the gear button, after the panel closed.
     init(
         preferences: Preferences,
-        didOpen: @escaping (NoteDestination) async -> Void,
+        didOpen: @escaping DidOpen,
         openSettings: @escaping () -> Void
     ) {
         self.preferences = preferences
@@ -73,14 +80,18 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
 
     private func open(_ destination: NoteDestination) {
         guard let panel, panel.isPresented else { return }
+        let previousNote = model?.openNote
+        let releaseKeyboard = { @MainActor [weak self] in
+            if self?.panel === panel { self?.close() }
+        }
         // Looks closed at once, but catches what is typed before the note appears.
         // Notes would put it into the note it still shows.
         panel.dissolve()
         Task {
             if (try? await NSWorkspace.shared.open(destination.url, configuration: .init())) != nil {
-                await didOpen(destination)
+                await didOpen(destination, previousNote, releaseKeyboard)
             }
-            if self.panel === panel { close() }
+            releaseKeyboard()
         }
     }
 }

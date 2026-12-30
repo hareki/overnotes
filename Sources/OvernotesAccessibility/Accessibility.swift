@@ -43,6 +43,10 @@ extension AXUIElement {
     package var title: String? { value(kAXTitleAttribute) }
     package var parent: AXUIElement? { value(kAXParentAttribute) }
     package var focusedWindow: AXUIElement? { value(kAXFocusedWindowAttribute) }
+    var focusedPasswordField: AXUIElement? {
+        let focused: AXUIElement? = value(kAXFocusedUIElementAttribute)
+        return focused?.value(kAXSubroleAttribute) == kAXSecureTextFieldSubrole ? focused : nil
+    }
     package var frame: NSRect? { value("AXFrame", as: AXValue.self)?.rect }
     package var menuBar: AXUIElement? { value(kAXMenuBarAttribute) }
 

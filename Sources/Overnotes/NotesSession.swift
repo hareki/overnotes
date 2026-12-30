@@ -118,8 +118,14 @@ final class NotesSession {
         application.focusedWindow?.frame.flatMap(NSScreen.showing)
     }
 
-    func focusEditor(of note: String) async {
-        await NoteEditor.focus(note, in: application)
+    /// - Parameters:
+    ///   - previous: The note that Notes showed before.
+    ///   - asksForPassword: Runs once Notes may ask for the password of a locked note.
+    func focusEditor(
+        of note: NoteSummary, after previous: String?, asksForPassword: @escaping @MainActor () -> Void
+    ) async {
+        await NoteEditor.focus(
+            note.identifier, after: previous, in: application, asksForPassword: note.isLocked ? asksForPassword : nil)
     }
 
     /// Nil when Notes does not answer.
