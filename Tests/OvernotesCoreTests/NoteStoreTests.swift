@@ -28,6 +28,13 @@ import Testing
         #expect(try await store.changedLibrary()?.notes.last?.title == "Renamed")
     }
 
+    @Test func goesOnAfterAFailedRead() async throws {
+        sample.execute("ALTER TABLE ZICCLOUDSYNCINGOBJECT RENAME TO away")
+        await #expect(throws: NoteStore.Failure.self) { try await store.changedLibrary() }
+        sample.execute("ALTER TABLE away RENAME TO ZICCLOUDSYNCINGOBJECT")
+        #expect(try await store.changedLibrary()?.notes.isEmpty == false)
+    }
+
     @Test func readsBodiesWithTheirHashtags() async throws {
         let runs = [
             Run("See ", .body),
@@ -60,6 +67,9 @@ import Testing
     @Test func tellsAMissingPermissionFromOtherFailures() async throws {
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: sample.url.path)
         await #expect(throws: NoteStore.Failure.accessDenied) { try await store.changedLibrary() }
+        // Once that is there, the same store goes on.
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: sample.url.path)
+        #expect(try await store.changedLibrary() != nil)
 
         let missing = NoteStore(url: sample.url.appendingPathExtension("missing"))
         await #expect(throws: NoteStore.Failure.unreadable("unable to open database file")) {

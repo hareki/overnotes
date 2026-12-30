@@ -12,6 +12,7 @@ final class QuickOpenModel {
     private(set) var selection: SearchResult.ID?
     /// The query that `results` answers, or nil until the notes are loaded.
     private(set) var listedQuery: String?
+    /// Why there are no notes to list. It may pass.
     private(set) var failure: NoteStore.Failure?
     /// How much Notes enlarges notes.
     let noteZoom: Double
@@ -54,6 +55,7 @@ final class QuickOpenModel {
     /// Return can beat the results for the last letters typed. It then opens the
     /// first of them as soon as they are in.
     func openSelection() {
+        if failure != nil { return }
         guard listedQuery == query else { return opensWhenListed = true }
         if let selected { open(selected.destination) }
     }
@@ -69,19 +71,25 @@ final class QuickOpenModel {
     }
 
     private func followNotes() async {
-        do {
-            while true {
-                let changed = try await store.changedLibrary()
-                try Task.checkCancellation()
+        while !Task.isCancelled {
+            let changed = await Result { try await store.changedLibrary() }
+            if Task.isCancelled { return }
+            switch changed {
+            case .success(let changed):
+                failure = nil
                 if let changed {
                     library = changed
                     search()
                 }
-                try await Task.sleep(for: .seconds(1))
+            case .failure(let error):
+                // Notes that are listed already are better than none.
+                if library == nil {
+                    failure = error as? NoteStore.Failure
+                    opensWhenListed = false
+                }
             }
-        } catch let failure as NoteStore.Failure where library == nil {
-            self.failure = failure
-        } catch {}
+            try? await Task.sleep(for: .seconds(1))
+        }
     }
 
     private func search() {
