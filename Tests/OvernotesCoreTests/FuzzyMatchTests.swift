@@ -30,6 +30,15 @@ import Testing
         #expect(match?.matched.map { title[$0] } == ["A", "E"])
     }
 
+    /// The part can be the first thing in the title, with nothing before it to look at.
+    @Test(arguments: [
+        ("💻", "👨‍💻 Work", "👨‍💻"), ("🔥", "❤️‍🔥 Ideas", "❤️‍🔥"), ("👧w", "👩‍👩‍👧 Weekend", "👩‍👩‍👧W"), ("💻", "My 👨‍💻", "👨‍💻"),
+        ("\u{301}", "a\u{301}\u{303}", "a\u{301}\u{303}"), ("👍", "👍🏽 Done", "👍🏽"),
+    ])
+    func findsWholeCharactersByAPart(query: String, title: String, expected: String) {
+        #expect(match(query, in: title).map { String($0.matched.map { title[$0] }) } == expected)
+    }
+
     @Test func keepsRoomForTheRestOfTheQuery() {
         #expect(match("ab", in: "xab a") != nil)
     }

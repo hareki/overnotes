@@ -93,14 +93,17 @@ private struct SearchedText {
         folded = NSString(characters: units, length: units.count)
     }
 
+    /// Finds whole characters, also where `query` is only a part of one, such as 💻 in 👨‍💻.
     /// - Parameter query: has its đ folded as well.
     func range(of query: String, from start: String.Index) -> Range<String.Index>? {
         let start = start.utf16Offset(in: text)
         let found = folded.range(
             of: query, options: [.caseInsensitive, .diacriticInsensitive],
             range: NSRange(location: start, length: folded.length - start))
-        guard found.location != NSNotFound else { return nil }
-        return String.Index(utf16Offset: found.lowerBound, in: text)..<String.Index(utf16Offset: found.upperBound, in: text)
+        guard found.length > 0 else { return nil }
+        // The end of the character that a position is in.
+        func end(at offset: Int) -> String.Index { text.index(after: String.Index(utf16Offset: offset, in: text)) }
+        return text.index(before: end(at: found.lowerBound))..<end(at: found.upperBound - 1)
     }
 }
 
