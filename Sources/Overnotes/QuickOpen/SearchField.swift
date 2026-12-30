@@ -18,7 +18,7 @@ struct SearchField: NSViewRepresentable {
         let field = FocusedTextField()
         field.stringValue = text
         field.placeholderString = prompt
-        field.font = .systemFont(ofSize: 17)
+        field.font = .systemFont(ofSize: 20)
         field.usesSingleLineMode = true
         field.cell?.isScrollable = true
         field.isBordered = false

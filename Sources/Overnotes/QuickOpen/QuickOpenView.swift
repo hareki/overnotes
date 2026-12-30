@@ -8,6 +8,7 @@ struct QuickOpenView: View {
 
     @AppStorage("quickOpenShowsPreview") private var showsPreview = true
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    @Environment(\.colorScheme) private var colorScheme
 
     private static let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
     private static let width: CGFloat = 800
@@ -20,18 +21,23 @@ struct QuickOpenView: View {
             Divider()
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .font(.system(size: 14))
         .frame(width: showsPreview ? Self.width : Self.widthWithoutPreview, height: 460)
         .clipShape(Self.shape)
-        .glassEffect(.regular, in: Self.shape)
+        // Behind the content, because macOS brightens the colors of what is in the glass.
+        .background { Color.clear.glassEffect(glass, in: Self.shape) }
         .animation(reducesMotion ? nil : .smooth(duration: 0.25), value: showsPreview)
         // The window keeps one size, so only the glass has to move.
         .frame(width: Self.width)
     }
 
+    /// Dark glass is lighter than the note behind it, which makes the text hard to read.
+    private var glass: Glass { .regular.tint(colorScheme == .dark ? .black.opacity(0.4) : nil) }
+
     private var header: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 17, weight: .medium))
+                .font(.system(size: 20, weight: .medium))
                 .foregroundStyle(.secondary)
             SearchField(prompt: "Search notes or folders", text: $model.query, perform: perform)
             HStack(spacing: 2) {
@@ -90,7 +96,7 @@ private struct HeaderButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .labelStyle(.iconOnly)
-            .font(.system(size: 15))
+            .font(.system(size: 17))
             .frame(width: 32, height: 32)
             .contentShape(.rect)
             .opacity(configuration.isPressed ? 0.6 : 1)
@@ -137,6 +143,8 @@ struct ResultRow: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 20)
             Text(title)
+                // Pure white in dark mode, where the label color is a bit dimmer.
+                .foregroundStyle(Color(nsColor: .textColor))
                 .lineLimit(1)
                 .layoutPriority(1)
             if let excerpt = result.excerpt {
