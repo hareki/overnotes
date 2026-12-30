@@ -51,7 +51,7 @@ Select text in Notes. The buttons show which styles the selection has, and a sec
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/quick-open-dark.png">
-  <img src="docs/quick-open-light.png" width="880" alt="Quick Open with a list of notes and a preview of the selected one">
+  <img src="docs/quick-open-light.png" width="900" alt="Quick Open with a list of notes and a preview of the selected one">
 </picture>
 
 Press the shortcut you set for it, such as Command-O. It works only while Notes is the active app.

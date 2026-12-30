@@ -8,7 +8,6 @@ struct QuickOpenView: View {
 
     @AppStorage("quickOpenShowsPreview") private var showsPreview = true
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
-    @Environment(\.colorScheme) private var colorScheme
 
     private static let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
     private static let width: CGFloat = 800
@@ -23,16 +22,12 @@ struct QuickOpenView: View {
         }
         .font(.system(size: 14))
         .frame(width: showsPreview ? Self.width : Self.widthWithoutPreview, height: 460)
+        .background { PaletteMaterial() }
         .clipShape(Self.shape)
-        // Behind the content, because macOS brightens the colors of what is in the glass.
-        .background { Color.clear.glassEffect(glass, in: Self.shape) }
         .animation(reducesMotion ? nil : .smooth(duration: 0.25), value: showsPreview)
-        // The window keeps one size, so only the glass has to move.
+        // The window keeps one size, so only its content has to move.
         .frame(width: Self.width)
     }
-
-    /// Dark glass is lighter than the note behind it, which makes the text hard to read.
-    private var glass: Glass { .regular.tint(colorScheme == .dark ? .black.opacity(0.4) : nil) }
 
     private var header: some View {
         HStack(spacing: 10) {

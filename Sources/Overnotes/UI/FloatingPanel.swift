@@ -5,12 +5,12 @@ import SwiftUI
 /// property wrapper behind it still works.
 typealias ViewState = SwiftUI.State
 
-/// A borderless panel for Liquid Glass content that floats above Notes and leaves
-/// Notes the active app. It comes and goes the way Spotlight does.
+/// A panel without a frame of its own that floats above Notes and leaves Notes the active
+/// app. It comes and goes the way Spotlight does.
 ///
 /// Clicks on the transparent margin around the content reach the window below, unless
 /// `ignoresMouseEvents` is ever assigned.
-final class GlassPanel: NSPanel {
+final class FloatingPanel: NSPanel {
     /// The size that the content comes from and leaves for, relative to its own.
     struct Stretch {
         let width: CGFloat
@@ -29,22 +29,35 @@ final class GlassPanel: NSPanel {
 
     private let takesKeyFocus: Bool
     private let stretch: Stretch
-    /// Room around the content for the shadow that glass draws, and for the stretch.
+    /// Room around the content for the stretch, and for the shadow that glass draws.
     private let margin: CGFloat
     private let preferences: Preferences
 
-    init(takesKeyFocus: Bool, stretch: Stretch, margin: CGFloat, preferences: Preferences, content: some View) {
+    /// - Parameter castsShadow: Whether the window draws a shadow, which Liquid Glass does itself.
+    init(
+        takesKeyFocus: Bool, castsShadow: Bool, stretch: Stretch, margin: CGFloat, preferences: Preferences,
+        content: some View
+    ) {
         self.takesKeyFocus = takesKeyFocus
         self.stretch = stretch
         self.margin = margin
         self.preferences = preferences
         super.init(
             contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        contentView = FirstMouseHostingView(rootView: content.padding(margin))
+        if castsShadow {
+            // Only windows with a title bar get the deep shadow. The bar is hidden and lies in the margin.
+            styleMask.formUnion([.titled, .fullSizeContentView])
+            titleVisibility = .hidden
+            titlebarAppearsTransparent = true
+        }
+        let hostingView = FirstMouseHostingView(rootView: content.padding(margin))
+        // The title bar would push the content down.
+        hostingView.safeAreaRegions = []
+        contentView = hostingView
         isOpaque = false
         backgroundColor = .clear
         alphaValue = 0
-        hasShadow = false
+        hasShadow = castsShadow
         level = .floating
         hidesOnDeactivate = false
         isMovable = false

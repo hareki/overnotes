@@ -20,8 +20,9 @@ final class SelectionToolbarController {
     /// The selection to leave alone until it changes.
     private var dismissed: Range<Int>?
     private var scrollMonitor: Any?
-    private lazy var panel = GlassPanel(
+    private lazy var panel = FloatingPanel(
         takesKeyFocus: false,
+        castsShadow: false,
         stretch: .bar,
         margin: 44,
         preferences: preferences,

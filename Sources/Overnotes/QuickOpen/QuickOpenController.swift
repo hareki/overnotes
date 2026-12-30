@@ -18,7 +18,7 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
     private let preferences: Preferences
     private let didOpen: DidOpen
     private let openSettings: () -> Void
-    private var panel: GlassPanel?
+    private var panel: FloatingPanel?
     private var model: QuickOpenModel?
     /// The last zoom that Notes showed a note at, for when it does not show one.
     @AppStorage("noteZoom") private var noteZoom = 1.0
@@ -48,8 +48,8 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
             self?.open($0)
         }
         model.start()
-        let panel = GlassPanel(
-            takesKeyFocus: true, stretch: .sheet, margin: 75, preferences: preferences,
+        let panel = FloatingPanel(
+            takesKeyFocus: true, castsShadow: true, stretch: .sheet, margin: 75, preferences: preferences,
             content: QuickOpenView(
                 model: model,
                 close: { [weak self] in self?.close() },
@@ -96,7 +96,7 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
     }
 }
 
-extension GlassPanel {
+extension FloatingPanel {
     /// Centers the content a bit above the middle, where Spotlight sits.
     fileprivate func center(over screen: NSScreen?) {
         guard let screen else { return }
