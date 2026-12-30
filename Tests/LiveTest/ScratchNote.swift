@@ -24,7 +24,7 @@ final class ScratchNote {
     private let previousNote: String?
     private let previousApp: NSRunningApplication?
 
-    init() throws {
+    init() async throws {
         guard AXIsProcessTrusted() else { throw Interruption("no access to Notes, which the installed Overnotes needs as well") }
         guard let notes = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Notes").first
         else { throw Interruption("Notes is not running") }
@@ -41,15 +41,16 @@ final class ScratchNote {
         previousNote = NoteEditor(shownIn: application)?.noteIdentifier
         notes.activate()
         Self.wait(600)
-        try open()
+        try await open()
         // Overnotes starts listening once Notes is active.
         Self.wait(500)
         try check()
     }
 
-    private func open() throws {
+    private func open() async throws {
         // One that was deleted or holds something else by now stays as it is.
-        if let known = try? String(contentsOf: Self.record, encoding: .utf8), let shown = show(known), Self.isUsable(shown) {
+        if let known = try? String(contentsOf: Self.record, encoding: .utf8), try await Self.isInFolder(known),
+           let shown = show(known), Self.isUsable(shown) {
             editor = shown
         } else {
             editor = try create()
@@ -58,6 +59,11 @@ final class ScratchNote {
         Self.wait(200)
         select(0..<length)
         insert(Self.title)
+    }
+
+    /// Notes still shows a note from Recently Deleted, but asks to recover it on every edit.
+    private static func isInFolder(_ note: String) async throws -> Bool {
+        try await NoteStore().changedLibrary()?.notes.contains { $0.identifier == note } == true
     }
 
     private static func isUsable(_ editor: NoteEditor) -> Bool {
@@ -92,8 +98,15 @@ final class ScratchNote {
     func check() throws {
         guard application.value(kAXFrontmostAttribute) == true else { throw Interruption("Notes is no longer in front") }
         guard NoteEditor(focusedIn: application)?.noteIdentifier == editor.noteIdentifier
-        else { throw Interruption("the scratch note lost the focus") }
+        else { throw Interruption("the scratch note lost the focus to \(focusDescription)") }
         try checkForInput()
+    }
+
+    /// What has the focus, without anything that the user wrote.
+    private var focusDescription: String {
+        guard let focused: AXUIElement = application.value(kAXFocusedUIElementAttribute) else { return "nothing" }
+        let other = NoteEditor(focusedIn: application) == nil ? "" : " of another note"
+        return (focused.role ?? "something that does not answer") + other
     }
 
     /// Nothing but the user moves the focus, and Notes need not answer for this.

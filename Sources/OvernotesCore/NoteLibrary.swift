@@ -77,7 +77,7 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
 public struct NoteLibrary: Equatable, Sendable {
     let folders: [NoteFolder]
     /// Last used first.
-    let notes: [NoteSummary]
+    package let notes: [NoteSummary]
 
     /// More than anyone scrolls through before typing another letter.
     static let resultLimit = 100

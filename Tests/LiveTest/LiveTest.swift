@@ -8,10 +8,10 @@ struct LiveTest {
     private let note: ScratchNote
     private var failures = 0
 
-    static func main() {
+    static func main() async {
         let parts = CommandLine.arguments.dropFirst()
         do {
-            var test = LiveTest(note: try ScratchNote())
+            var test = LiveTest(note: try await ScratchNote())
             let clipboard = contentsOfClipboard()
             if parts.isEmpty || parts.contains("styles") { try test.checkStyles() }
             if parts.isEmpty || parts.contains("typing") { try test.checkFastTyping() }
