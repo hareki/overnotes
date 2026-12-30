@@ -71,6 +71,6 @@ extension Shortcut {
     }
 
     var title: String {
-        title(typing: KeyboardLayout.current.character(for: CGKeyCode(keyCode)))
+        title(typing: KeyboardLayout.current.character(for: CGKeyCode(keyCode), modifiers: Int(modifiers)))
     }
 }

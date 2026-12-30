@@ -91,14 +91,13 @@ final class NotesMenu {
 
 extension Shortcut {
     fileprivate init?(of menuItem: AXUIElement, on layout: KeyboardLayout) {
-        guard let character: String = menuItem.value(kAXMenuItemCmdCharAttribute),
-              let keyCode = layout.keyCode(for: character.lowercased())
-        else { return nil }
+        guard let character: String = menuItem.value(kAXMenuItemCmdCharAttribute) else { return nil }
         let modifiers = AXMenuItemModifiers(rawValue: menuItem.value(kAXMenuItemCmdModifiersAttribute) ?? 0)
         var mask = modifiers.contains(.noCommand) ? 0 : cmdKey
         if modifiers.contains(.shift) { mask |= shiftKey }
         if modifiers.contains(.option) { mask |= optionKey }
         if modifiers.contains(.control) { mask |= controlKey }
+        guard let keyCode = layout.keyCode(for: character.lowercased(), modifiers: mask) else { return nil }
         self.init(keyCode: Int(keyCode), modifiers: mask)
     }
 }
