@@ -2,6 +2,7 @@ import ApplicationServices
 import Carbon.HIToolbox
 import OvernotesAccessibility
 import OvernotesCore
+import Synchronization
 
 /// Replaces Markdown with native formatting the moment its last character is typed.
 ///
@@ -17,7 +18,7 @@ final class MarkdownFormatter: @unchecked Sendable {
     /// The menu item, because this command has no shortcut in Notes.
     private let strikethrough: AXUIElement
     private let fontMenu: AXUIElement?
-    private let shortcuts: [NotesCommand: Shortcut]
+    private let currentShortcuts: Mutex<[NotesCommand: Shortcut]>
     private var tap: KeyTap?
     private var recentTyping = RecentTyping()
 
@@ -26,7 +27,7 @@ final class MarkdownFormatter: @unchecked Sendable {
         self.formatMenu = formatMenu
         self.strikethrough = strikethrough
         fontMenu = strikethrough.parent
-        self.shortcuts = shortcuts
+        currentShortcuts = Mutex(shortcuts)
         AXUIElementSetMessagingTimeout(application, Self.patience)
         for element in [formatMenu, strikethrough, fontMenu].compactMap(\.self) {
             AXUIElementSetMessagingTimeout(element, Self.patience)
@@ -38,6 +39,13 @@ final class MarkdownFormatter: @unchecked Sendable {
     func stop() {
         tap?.invalidate()
         tap = nil
+    }
+
+    /// The keys for the commands of Notes. A new formatter in place of this one would not know
+    /// about the key presses that it holds.
+    var shortcuts: [NotesCommand: Shortcut] {
+        get { currentShortcuts.withLock { $0 } }
+        set { currentShortcuts.withLock { $0 = newValue } }
     }
 
     private func verdict(on keyPress: CGEvent) -> KeyTap.Verdict {

@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import Observation
 import OvernotesAccessibility
 import OvernotesCore
@@ -12,8 +13,9 @@ final class NotesSession {
     private let application: AXUIElement
     private let menu: NotesMenu
     private let preferences: Preferences
-    private var shortcuts: [NotesCommand: Shortcut] = [:]
     private var formatter: MarkdownFormatter?
+    /// Whether the formatter may still press the wrong keys, after a change of layout.
+    private var needsShortcuts = false
     private let toolbar: SelectionToolbarController
     private let navigator: NoteNavigator
     private var activations: [NotificationCenter.ObservationToken] = []
@@ -35,10 +37,16 @@ final class NotesSession {
             center.addObserver(of: workspace, for: .didDeactivateApplication) { [weak self] _ in self?.update() },
         ]
         following = withContinuousObservation(options: .didSet) { [weak self] _ in self?.update() }
+        // Overnotes is not the active app, so these would wait until it is.
+        DistributedNotificationCenter.default().addObserver(
+            self, selector: #selector(followKeyboardLayout),
+            name: .init(kTISNotifySelectedKeyboardInputSourceChanged as String), object: nil,
+            suspensionBehavior: .deliverImmediately)
         update()
     }
 
     isolated deinit {
+        DistributedNotificationCenter.default().removeObserver(self)
         retry?.cancel()
         formatter?.stop()
         toolbar.stop()
@@ -63,9 +71,21 @@ final class NotesSession {
         if !isActive { navigator.stop() }
     }
 
+    /// The formatter presses keys, and the same command can be on another one now.
+    @objc private func followKeyboardLayout() {
+        needsShortcuts = true
+        update()
+    }
+
     private func startFormatter() {
-        guard formatter == nil else { return }
-        if shortcuts.isEmpty { shortcuts = menu.shortcuts() }
+        guard formatter == nil || needsShortcuts else { return }
+        // Read each time, which takes a few milliseconds, as they can be changed at any time.
+        let shortcuts = menu.shortcuts()
+        if let formatter, !shortcuts.isEmpty {
+            formatter.shortcuts = shortcuts
+            needsShortcuts = false
+            return
+        }
         guard !shortcuts.isEmpty, let formatMenu = menu.formatMenu,
               let strikethrough = menu.item(for: .strikethrough)
         else {
@@ -77,6 +97,7 @@ final class NotesSession {
             }
             return
         }
+        needsShortcuts = false
         formatter = MarkdownFormatter(
             pid: process.processIdentifier, formatMenu: formatMenu, strikethrough: strikethrough, shortcuts: shortcuts)
     }
