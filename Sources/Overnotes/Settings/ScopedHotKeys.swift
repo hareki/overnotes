@@ -14,7 +14,7 @@ final class ScopedHotKeys {
     @ObservationIgnored private let perform: (ShortcutAction) -> Void
     @ObservationIgnored private var hotKeys: [EventHotKeyRef] = []
     @ObservationIgnored private var handler: EventHandlerRef?
-    @ObservationIgnored private var activation: NotificationCenter.ObservationToken?
+    @ObservationIgnored private var activation: NSKeyValueObservation?
     @ObservationIgnored private var following: ObservationTracking.Token?
 
     init(preferences: Preferences, perform: @escaping (ShortcutAction) -> Void) {
@@ -34,10 +34,7 @@ final class ScopedHotKeys {
                 return noErr
             },
             1, &pressed, Unmanaged.passUnretained(self).toOpaque(), &handler)
-        let workspace = NSWorkspace.shared
-        activation = workspace.notificationCenter.addObserver(of: workspace, for: .didActivateApplication) {
-            [weak self] _ in self?.followFrontmostApp()
-        }
+        activation = NSWorkspace.shared.observeFrontmostApp { [weak self] in self?.followFrontmostApp() }
         following = withContinuousObservation(options: .didSet) { [weak self] _ in self?.register() }
         register()
     }

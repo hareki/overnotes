@@ -18,7 +18,7 @@ final class NotesSession {
     private var needsShortcuts = false
     private let toolbar: SelectionToolbarController
     private let navigator: NoteNavigator
-    private var activations: [NotificationCenter.ObservationToken] = []
+    private var activation: NSKeyValueObservation?
     private var following: ObservationTracking.Token?
     private var retry: Task<Void, Never>?
 
@@ -31,11 +31,7 @@ final class NotesSession {
         toolbar = SelectionToolbarController(application: application, menu: menu, preferences: preferences)
         navigator = NoteNavigator(application: application, menu: menu)
 
-        let workspace = NSWorkspace.shared, center = workspace.notificationCenter
-        activations = [
-            center.addObserver(of: workspace, for: .didActivateApplication) { [weak self] _ in self?.update() },
-            center.addObserver(of: workspace, for: .didDeactivateApplication) { [weak self] _ in self?.update() },
-        ]
+        activation = NSWorkspace.shared.observeFrontmostApp { [weak self] in self?.update() }
         following = withContinuousObservation(options: .didSet) { [weak self] _ in self?.update() }
         // Overnotes is not the active app, so these would wait until it is.
         DistributedNotificationCenter.default().addObserver(
