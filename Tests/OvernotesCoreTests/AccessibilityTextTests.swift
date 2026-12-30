@@ -19,11 +19,12 @@ private func attributed(_ runs: [(String, [NSAttributedString.Key: Any])]) -> NS
 }
 
 private func look(
-    _ style: String? = "Body", font: String = ".AppleSystemUIFont", list: String? = nil,
+    _ style: String? = "Body", font: String = ".AppleSystemUIFont", size: Double? = nil, list: String? = nil,
     with others: [NSAttributedString.Key: Any] = [:]
 ) -> [NSAttributedString.Key: Any] {
     var attributes = others
-    attributes[.accessibilityFont] = ["AXFontName": font]
+    let described: [String: Any?] = ["AXFontName": font, "AXFontSize": size]
+    attributes[.accessibilityFont] = described.compactMapValues(\.self)
     attributes[.accessibilityStyleName] = style
     attributes[.accessibilityListItemPrefix] = list.map { NSAttributedString(string: $0) }
     return attributes
@@ -106,7 +107,8 @@ func plan(_ source: String, as text: StyledText) -> Conversion? {
     }
 }
 
-@Suite struct Planning {
+/// One at a time, as looking up fonts hangs for good once that blocks all threads that tests share.
+@Suite(.serialized) struct Planning {
     @Test(arguments: ["# ", "[x] ", "**b**", "`b`"])
     func leavesMonostyledTextAlone(source: String) {
         #expect(plan(source, as: described((String(source.dropLast()), look("Fixed width")))) == nil)
@@ -148,6 +150,140 @@ func plan(_ source: String, as text: StyledText) -> Conversion? {
         #expect(plan("**a b**", as: middle)?.paste?.typesLastCharacter == false)
     }
 
+    @Test func keepsWhatWasPickedByHand() {
+        let georgia = look(font: "Georgia-Bold", with: [.accessibilityForegroundColor: NSColor.red.cgColor])
+        let superscript = look(size: 13 * 0.83, with: [.accessibilitySuperscript: 1])
+        // A single edit keeps the look of all the text, but not of a part of it.
+        #expect(plan("*a*", as: described(("*a", georgia)))?.swap != nil)
+        let content = plan("*a b2*", as: described(("*a ", look()), ("b", georgia), ("2", superscript)))?.paste?.content
+        #expect(content?.map(\.fontName) == [nil, "Georgia", nil])
+        #expect(content?.map(\.bold) == [false, true, false])
+        #expect(content?.map(\.tint) == [nil, .init(red: 1, green: 0, blue: 0), nil])
+        #expect(content?.map(\.superscript) == [0, 0, 1])
+        #expect(plan("[a](b.dev)", as: described(("[a](b.dev", georgia)))?.paste?.content.first?.tint != nil)
+    }
+
+    @Test func keepsWhatWasPickedByHandInQuotes() throws {
+        let georgia: [NSAttributedString.Key: Any] = [.font: NSFont(name: "Georgia", size: 13)!, .foregroundColor: NSColor.red]
+        // Helvetica Neue is what RTF has for the system font.
+        let plain: [NSAttributedString.Key: Any] = [.font: NSFont(name: "HelveticaNeue", size: 13)!]
+        let content = plan("*a b*", as: try quoted(("*a ", plain), ("b", georgia)))?.paste?.content
+        #expect(content?.map(\.fontName) == [nil, "Georgia"])
+        #expect(content?.last?.tint != nil)
+    }
+
+    /// Their real size depends on the zoom, and the address of the link is not known.
+    @Test func refusesToLoseSizesAndLinks() {
+        let large = look(size: 24), link = look(with: [.accessibilityLink: "an element that does not answer"])
+        #expect(plan("**a b**", as: described(("**a ", look()), ("b", large), ("*", look()))) == nil)
+        #expect(plan("[a](b.dev)", as: described(("[a](b.dev", large))) == nil)
+        #expect(plan("**a b**", as: described(("**a ", look()), ("b", link), ("*", look()))) == nil)
+        #expect(plan("a **b**", as: described(("a ", link), ("**b*", look())))?.paste != nil)
+        // At any zoom, and in every style.
+        for (style, size) in [("Body", 26.0), ("Title", 30), ("Heading", 12), ("Subheading", 19.5)] {
+            #expect(plan("[a](b.dev)", as: described(("[a](b.dev", look(style, size: size)))) != nil, "\(style)")
+        }
+    }
+
+    @Test func leavesTheColorsOfLinksAndHighlightsToNotes() {
+        let blue: [NSAttributedString.Key: Any] = [.accessibilityForegroundColor: NSColor.systemBlue.cgColor]
+        let link = look(with: blue.merging([.accessibilityLink: URL(string: "https://a.dev")!]) { $1 })
+        let text = described(("**a", link), ("b", look("Body, Mint highlight", with: blue)), ("*", look()))
+        #expect(plan("**ab**", as: text)?.paste?.content.map(\.tint) == [nil, nil])
+    }
+
+    /// Notes names the font that draws a symbol, once it has opened the note again.
+    @Test func symbolsAreNotInAFontPickedByHand() {
+        for (symbol, font) in [("✔", "ZapfDingbatsITC"), ("☐", "AppleSymbols"), ("➜", "HelveticaNeue")] {
+            let text = described(("**a ", look()), (symbol, look(font: font)), (" b*", look()))
+            #expect(plan("**a \(symbol) b**", as: text)?.swap != nil, "\(symbol)")
+        }
+    }
+
+    /// macOS puts characters that a font lacks in another one, and Notes then tells that one.
+    @Test(arguments: [
+        ("Menlo-Regular", "tiếng Việt"), ("Avenir-Book", "ế ẩm"), ("TrebuchetMS", "Đường phố"), ("Georgia", "a → b"),
+        ("Helvetica", "→ ✅ done"), ("Georgia", "✅"), ("ComicSansMS", "🎉 tiếng Việt → ✔ 中文 xong"),
+        ("Menlo-Bold", "tiếng Việt"), ("Avenir-Heavy", "a → ✔ b"), ("Georgia-BoldItalic", "✅ → ☐"),
+        // Bold and italic faces can lack more, and so can a font whose accents are apart.
+        ("AvenirNextCondensed-Bold", "tiếng Việt"), ("Menlo-Italic", "xong ✓"),
+        ("Verdana", "cân đo".decomposedStringWithCanonicalMapping), ("HelveticaNeue", "bước 1 → bước 2"),
+    ])
+    func seesTheFontBehindTheOnesThatStandIn(name: String, content: String) throws {
+        let source = "x **\(content)**"
+        for size in [13.0, 14] {
+            let text = NSTextStorage(
+                string: String(source.dropLast()), attributes: [.font: try #require(NSFont(name: name, size: size))])
+            text.fixAttributes(in: NSRange(location: 0, length: text.length))
+            var runs: [(String, [NSAttributedString.Key: Any])] = []
+            text.enumerateAttribute(.font, in: NSRange(location: 0, length: text.length)) { font, range, _ in
+                let font = font as! NSFont
+                runs.append((text.attributedSubstring(from: range).string, look(font: font.fontName, size: font.pointSize)))
+            }
+            #expect(runs.count > 1)
+            let described = StyledText(described: attributed(runs))
+            #expect(Set(described.runs.map(\.fontName)).count == 1 && described.runs.first?.fontName != nil)
+            #expect(plan(source, as: described)?.swap != nil, "\(size)")
+            let rtf = try #require(text.rtf(from: NSRange(location: 0, length: text.length)))
+            let quote = try #require(NSAttributedString(rtf: rtf, documentAttributes: nil))
+            let quoted = try #require(StyledText(quoted: quote))
+            // RTF puts letters and accents together.
+            #expect(plan(quote.string + "*", as: quoted)?.swap != nil, "\(size)")
+        }
+    }
+
+    @Test func tellsAPickedFontFromOneThatStandsIn() {
+        func names(_ runs: (String, String)...) -> [String?] {
+            StyledText(described: attributed(runs.map { ($0.0, look(font: $0.1)) })).runs.map(\.fontName)
+        }
+        let system = ".AppleSystemUIFont"
+        #expect(names(("abc ", system), ("xyz", "Times-Roman"), (" d", system)) == [nil, "Times-Roman", nil])
+        #expect(names(("Từ ", "Georgia"), ("xyz →", "Times-Roman")) == ["Georgia", "Times-Roman"])
+        #expect(names(("→", "Times-Roman"), ("✅", ".AppleColorEmojiUI"), (" b", "Georgia")) == ["Georgia", "Georgia", "Georgia"])
+        #expect(names(("*", "Avenir-Book"), ("→", "LucidaGrande"), ("đ", "Avenir-Book"), ("☐", "AppleSymbols"))
+            == Array(repeating: "Avenir-Book", count: 4))
+        #expect(names(("tiếng ", "Menlo-Regular"), ("Việt", system)) == ["Menlo-Regular", nil])
+    }
+
+    /// The bold face of many fonts has another name.
+    @Test(arguments: [
+        ("Avenir-Heavy", "Avenir-Book", true, false), ("HoeflerText-Black", "HoeflerText-Regular", true, false),
+        ("MarkerFelt-Wide", "MarkerFelt-Thin", true, false), ("Georgia-BoldItalic", "Georgia", true, true),
+        ("AvenirNext-Heavy", "AvenirNext-Heavy", true, false), ("Avenir-Light", "Avenir-Light", false, false),
+        ("AvenirNext-MediumItalic", "AvenirNext-MediumItalic", false, true),
+        ("No-Such-Bold", "No-Such-Bold", true, false),
+    ])
+    func keepsTheWeightOfAPickedFont(face: String, name: String, isBold: Bool, isItalic: Bool) {
+        let run = StyledText(described: attributed([("a ", look()), ("big", look(font: face))])).runs.last
+        #expect(run?.fontName == name && run?.bold == isBold && run?.italic == isItalic)
+    }
+
+    @Test func refusesToLoseSizesInHeadings() {
+        // A heading is this large as well, at other zoom levels.
+        for size in [12.0, 24, 48] {
+            let text = described(
+                ("**a ", look("Heading", size: 16)), ("b", look("Heading", size: size)), ("*", look("Heading", size: 16)))
+            #expect(plan("**a b**", as: text) == nil, "\(size)")
+        }
+        // Text around a word in another size still converts.
+        let text = described(("big", look(size: 24)), (" a **b*", look(size: 13)))
+        #expect(plan("big a **b**", as: text)?.swap != nil)
+    }
+
+    @Test func refusesToLoseSizesInQuotes() throws {
+        func quote(_ size: Double, around other: Double) throws -> StyledText {
+            func font(_ size: Double) -> [NSAttributedString.Key: Any] { [.font: NSFont(name: "HelveticaNeue", size: size)!] }
+            return try quoted(("**a ", font(size)), ("b", font(other)), ("*", font(size)))
+        }
+        // All that the font panel offers, most of which are also the size of a style at some zoom.
+        for size in [9.0, 10, 11, 12, 14, 18, 24, 36, 48, 64, 72] {
+            #expect(plan("**a b**", as: try quote(13, around: size)) == nil, "\(size)")
+        }
+        for size in [13.0, 16, 20, 26] {
+            #expect(plan("**a b**", as: try quote(size, around: size))?.swap != nil, "\(size)")
+        }
+    }
+
     @Test func headingsAreBoldAlready() {
         let conversion = plan("**b**", as: described(("**b*", look("Title", font: bold))))
         #expect(conversion == .swap(.init(source: 0..<4, content: "b", command: nil)))
@@ -180,14 +316,15 @@ func plan(_ source: String, as text: StyledText) -> Conversion? {
 
     @Test func readsTheStyleOfQuotedText() {
         let font = NSFontManager.shared.convert(.systemFont(ofSize: 15), toHaveTrait: [.boldFontMask, .italicFontMask])
-        let run = StyledRun("", rtfAttributes: [
+        func quoted(_ attributes: [NSAttributedString.Key: Any]) -> StyledText? {
+            StyledText(quoted: NSAttributedString(string: "a", attributes: attributes))
+        }
+        let run = quoted([
             .font: font, .strikethroughStyle: 1, .textHighlightStyle: NSAttributedString.TextHighlightStyle.default,
             .textHighlightColorScheme: NSAttributedString.TextHighlightColorScheme.blue,
-        ])
+        ])?.runs.first
         #expect(run?.bold == true && run?.italic == true && run?.strikethrough == true && run?.underline == false)
         #expect(run?.highlight == .blue)
-        let unknown: [NSAttributedString.Key: Any] = [.textHighlightStyle: NSAttributedString.TextHighlightStyle.default]
-        #expect(StyledRun("", rtfAttributes: unknown) == nil)
-        #expect(StyledText(quoted: NSAttributedString(string: "a", attributes: unknown)) == nil)
+        #expect(quoted([.textHighlightStyle: NSAttributedString.TextHighlightStyle.default]) == nil)
     }
 }

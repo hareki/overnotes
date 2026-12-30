@@ -189,7 +189,12 @@ extension Conversion {
         struck.strikethrough = true
         marked.highlight = .mint
         link.link = URL(string: "https://a.dev/x")
-        let runs = [bold, struck, marked, link]
+        var custom = StyledRun("custom"), small = StyledRun("2")
+        custom.tint = .init(red: 1, green: 0.5, blue: 0)
+        custom.fontName = "Georgia"
+        custom.fontSize = 24
+        small.superscript = -1
+        let runs = [bold, struck, marked, link, custom, small]
 
         let paragraphs = try NoteBody(compressed: Run.document(NotesRichText.encode(runs, as: .checkedItem))).paragraphs
 

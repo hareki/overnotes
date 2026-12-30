@@ -9,6 +9,8 @@ public struct StyledRun: Equatable, Sendable {
     public var strikethrough = false
     public var highlight: Highlight?
     public var link: URL?
+    /// Whether there is a link, but Notes did not tell where it leads.
+    public var hasUnknownLink = false
     public var tint: Tint?
     /// A font picked by hand. What is nil comes from the style of the paragraph.
     public var fontName: String?
@@ -16,9 +18,18 @@ public struct StyledRun: Equatable, Sendable {
     /// 1 for superscript, -1 for subscript, and further from 0 for one inside another.
     public var superscript = 0
 
+    /// How large superscript and subscript are, compared with the text around them.
+    public var fontScale: Double { Self.fontScale(superscript: superscript) }
+
+    static func fontScale(superscript: Int) -> Double { superscript == 0 ? 1 : 0.83 }
+
     public enum Highlight: UInt64, Sendable { case purple = 1, pink, orange, mint, blue }
     /// A color picked by hand.
-    public struct Tint: Equatable, Sendable { public let red, green, blue: Double }
+    public struct Tint: Equatable, Sendable {
+        public let red, green, blue: Double
+
+        public var isGray: Bool { max(red, green, blue) - min(red, green, blue) <= 0.1 }
+    }
 
     init(_ text: String) { self.text = text }
 }
@@ -61,11 +72,25 @@ public enum NotesRichText {
         var writer = ProtobufWriter()
         writer.write(UInt64(run.text.utf16.count), field: 1)
         if let paragraph { writer.write(encode(paragraph), field: 2) }
+        if run.fontName != nil || run.fontSize != nil {
+            var font = ProtobufWriter()
+            if let name = run.fontName { font.write(Data(name.utf8), field: 1) }
+            if let size = run.fontSize { font.write(float: Float(size), field: 2) }
+            writer.write(font.data, field: 3)
+        }
         let emphasis: UInt64 = (run.bold ? 1 : 0) | (run.italic ? 2 : 0)
         if emphasis != 0 { writer.write(emphasis, field: 5) }
         if run.underline { writer.write(1, field: 6) }
         if run.strikethrough { writer.write(1, field: 7) }
+        if run.superscript != 0 { writer.write(UInt64(bitPattern: Int64(run.superscript)), field: 8) }
         if let link = run.link { writer.write(Data(link.absoluteString.utf8), field: 9) }
+        if let tint = run.tint {
+            var color = ProtobufWriter()
+            for (index, part) in [tint.red, tint.green, tint.blue, 1].enumerated() {
+                color.write(float: Float(part), field: UInt64(index + 1))
+            }
+            writer.write(color.data, field: 10)
+        }
         if let highlight = run.highlight { writer.write(highlight.rawValue, field: 14) }
         return writer.data
     }
@@ -101,6 +126,11 @@ struct ProtobufWriter {
     mutating func write(_ value: UInt64, field: UInt64) {
         appendVarint(field << 3)
         appendVarint(value)
+    }
+
+    mutating func write(float value: Float, field: UInt64) {
+        appendVarint(field << 3 | 5)
+        withUnsafeBytes(of: value.bitPattern.littleEndian) { data.append(contentsOf: $0) }
     }
 
     mutating func write(_ bytes: Data, field: UInt64) {

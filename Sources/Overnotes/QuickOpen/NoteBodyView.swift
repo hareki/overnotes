@@ -268,8 +268,7 @@ extension NoteBody.Span {
         var traits: NSFontDescriptor.SymbolicTraits = []
         if run.bold { traits.insert(.bold) }
         if run.italic { traits.insert(.italic) }
-        let scale = run.superscript == 0 ? 1 : 0.83
-        return .inNotes(for: style, size: size(in: style) * scale, name: run.fontName, zoom: zoom, traits: traits)
+        return .inNotes(for: style, size: size(in: style) * run.fontScale, name: run.fontName, zoom: zoom, traits: traits)
     }
 
     private func size(in style: NoteBody.Paragraph.Style) -> CGFloat { run.fontSize ?? style.fontSize }
@@ -285,8 +284,7 @@ extension StyledRun.Tint {
     /// Leaves out grays. They mostly come from text pasted out of a light window
     /// and would be hard to read in a dark one.
     fileprivate var color: Color? {
-        guard max(red, green, blue) - min(red, green, blue) > 0.1 else { return nil }
-        return Color(red: red, green: green, blue: blue)
+        isGray ? nil : Color(red: red, green: green, blue: blue)
     }
 }
 

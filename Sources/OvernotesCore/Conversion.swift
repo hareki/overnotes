@@ -72,6 +72,9 @@ public enum Conversion: Equatable, Sendable {
             if text.runs(in: surroundings).haveOneStyle, !isNew || inline.command != nil {
                 self = .swap(Swap(source: source, content: plainContent, command: isNew ? inline.command : nil))
             } else {
+                // The size on screen depends on the zoom, so the right one is not known, just
+                // like some links.
+                guard !content.contains(where: { $0.fontSize != nil || $0.hasUnknownLink }) else { return nil }
                 let runs = text.runs(in: source)
                 self = .paste(Paste(
                     source: source, content: content.map { $0.adding(inline, inHeading: inHeading) }, heading: heading,
@@ -116,12 +119,14 @@ extension StyledRun {
 
     func adding(_ style: InlineStyle, inHeading: Bool = false) -> StyledRun {
         var run = self
+        // Headings are bold by themselves, but not in a font picked by hand, and italics
+        // replace their weight.
+        let isBoldAnyway = inHeading && fontName == nil
         switch style {
-        // Headings are bold by themselves, but italics replace their weight.
-        case .bold: run.bold = run.bold || !inHeading
+        case .bold: run.bold = run.bold || !isBoldAnyway
         case .italic:
             run.italic = true
-            run.bold = run.bold || inHeading
+            run.bold = run.bold || isBoldAnyway
         case .strikethrough: run.strikethrough = true
         // Its color is not known here.
         case .highlight: break

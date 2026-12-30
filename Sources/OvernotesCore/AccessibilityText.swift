@@ -24,15 +24,18 @@ public struct StyledText {
 extension StyledText {
     /// - Parameter text: as Accessibility describes it, with the URL of every link.
     public init(described text: NSAttributedString) {
+        let start = text.length > 0 ? text.attributes(at: 0, effectiveRange: nil) : [:]
+        let runs = text.runs, fonts = runs.map { DrawnFont($0.text, attributes: $0.attributes) }.picked
         self.init(
-            paragraph: text.length > 0 ? .paragraphStyle(text.attributes(at: 0, effectiveRange: nil)) : nil,
-            runs: text.runs.map { StyledRun($0.text, attributes: $0.attributes) })
+            paragraph: .paragraphStyle(start),
+            runs: zip(runs, fonts).map { StyledRun($0.text, attributes: $0.attributes, font: $1) })
     }
 
     /// For text in block quotes, the only text that Accessibility fails to describe. Notes
     /// gives that away as RTF. Fails if it has a highlight in an unknown color.
     public init?(quoted text: NSAttributedString) {
-        let runs = text.runs.map { StyledRun($0.text, rtfAttributes: $0.attributes) }
+        let fonts = text.runs.map { DrawnFont($0.text, rtfAttributes: $0.attributes) }.picked
+        let runs = zip(text.runs, fonts).map { StyledRun($0.text, rtfAttributes: $0.attributes, font: $1) }
         guard !runs.contains(nil) else { return nil }
         self.init(paragraph: .blockQuote, runs: runs.compactMap(\.self))
     }
@@ -43,12 +46,11 @@ extension NSAttributedString {
     /// its fonts. Nil if none of it is as large as body text, which is a size that no other
     /// style has at any of these zoom levels.
     package var notesZoom: Double? {
-        let levels: [Double] = [0.5, 0.75, 5 / 6, 1, 7 / 6, 1.25, 1.5, 5 / 3, 1.75, 2, 2.5, 3]
-        return runs.lazy.compactMap { run -> Double? in
+        runs.lazy.compactMap { run -> Double? in
             guard let font = run.attributes[.accessibilityFont] as? [String: Any],
                   let size = font["AXFontSize"] as? Double
             else { return nil }
-            return levels.first { abs($0 * NoteBody.Paragraph.Style.body.fontSize - size) < 0.01 }
+            return NoteBody.Paragraph.Style.body.zoom(at: size)
         }.first
     }
 
@@ -61,29 +63,58 @@ extension NSAttributedString {
     }
 }
 
+extension DrawnFont {
+    fileprivate init(_ text: String, attributes: [NSAttributedString.Key: Any]) {
+        let font = attributes[.accessibilityFont] as? [String: Any], name = font?["AXFontName"] as? String ?? "."
+        let scale = StyledRun.fontScale(superscript: attributes[.accessibilitySuperscript] as? Int ?? 0)
+        self.init(
+            text: text, name: name, size: (font?["AXFontSize"] as? Double).map { $0 / scale },
+            isSystemFont: name.hasPrefix("."),
+            styles: NotesCommand.paragraphStyle(attributes).map { [$0.style] } ?? [])
+    }
+
+    fileprivate init(_ text: String, rtfAttributes attributes: [NSAttributedString.Key: Any]) {
+        let font = attributes[.font] as? NSFont, name = font?.fontName ?? "."
+        let scale = StyledRun.fontScale(superscript: attributes[.superscript] as? Int ?? 0)
+        // RTF has these for the system font.
+        let systemFaces = ["HelveticaNeue", "HelveticaNeue-Bold", "HelveticaNeue-Italic", "HelveticaNeue-BoldItalic"]
+        self.init(
+            text: text, name: name, size: font.map { $0.pointSize / scale },
+            isSystemFont: name.hasPrefix(".") || systemFaces.contains(name), styles: [.title, .heading, .body])
+    }
+}
+
 extension StyledRun {
     /// Inline styles of text that Notes describes through Accessibility.
-    init(_ text: String, attributes: [NSAttributedString.Key: Any]) {
+    init(_ text: String, attributes: [NSAttributedString.Key: Any], font: PickedFont) {
         self.init(text)
-        let font = (attributes[.accessibilityFont] as? [String: Any])?["AXFontName"] as? String ?? ""
-        italic = font.contains("Italic") || font.contains("Oblique")
-        // Headings are set in a bold font without being "bold". Italics replace the heading's
-        // own weight, so there bold has to be spelled out.
+        superscript = attributes[.accessibilitySuperscript] as? Int ?? 0
+        fontName = font.name
+        fontSize = font.size
+        italic = font.isItalic
+        // Headings are set in a bold font without being "bold". Italics and a font picked by
+        // hand replace the heading's own weight, so there bold has to be spelled out.
         let inHeading = NotesCommand.paragraphStyle(attributes)?.isHeading == true
-        bold = (font.contains("Bold") || font.contains("Emphasized")) && (!inHeading || italic)
+        bold = font.isBold && !(inHeading && !italic && fontName == nil)
         underline = (attributes[.accessibilityUnderline] as? Int ?? 0) != 0
         strikethrough = attributes[.accessibilityStrikethrough] as? Bool ?? false
         link = attributes[.accessibilityLink] as? URL
+        hasUnknownLink = link == nil && attributes[.accessibilityLink] != nil
         highlight = Highlight(styleName: attributes[.accessibilityStyleName] as? String ?? "")
+        if attributes[.accessibilityLink] == nil {
+            setTint((attributes[.accessibilityForegroundColor] as CFTypeRef?).flatMap(Self.color))
+        }
     }
 
     /// For text in block quotes, which Notes only gives away as RTF. Fails if it has a
     /// highlight in an unknown color.
-    init?(_ text: String, rtfAttributes attributes: [NSAttributedString.Key: Any]) {
+    init?(_ text: String, rtfAttributes attributes: [NSAttributedString.Key: Any], font: PickedFont) {
         self.init(text)
-        let traits = (attributes[.font] as? NSFont)?.fontDescriptor.symbolicTraits ?? []
-        bold = traits.contains(.bold)
-        italic = traits.contains(.italic)
+        superscript = attributes[.superscript] as? Int ?? 0
+        fontName = font.name
+        fontSize = font.size
+        bold = font.isBold
+        italic = font.isItalic
         underline = (attributes[.underlineStyle] as? Int ?? 0) != 0
         strikethrough = (attributes[.strikethroughStyle] as? Int ?? 0) != 0
         link = attributes[.link] as? URL
@@ -96,6 +127,21 @@ extension StyledRun {
             else { return nil }
             highlight = color
         }
+        if attributes[.link] == nil {
+            setTint((attributes[.foregroundColor] as? NSColor)?.usingColorSpace(.sRGB)?.cgColor)
+        }
+    }
+
+    /// Leaves out grays, since the color that text has by itself is one. The color of a
+    /// highlight wins over one picked by hand.
+    private mutating func setTint(_ color: CGColor?) {
+        guard highlight == nil, let parts = color?.components, parts.count == 4 else { return }
+        let picked = Tint(red: parts[0], green: parts[1], blue: parts[2])
+        if !picked.isGray { tint = picked }
+    }
+
+    private static func color(_ value: CFTypeRef) -> CGColor? {
+        CFGetTypeID(value) == CGColor.typeID ? (value as! CGColor) : nil
     }
 }
 
@@ -129,6 +175,17 @@ extension NotesCommand {
     }
 
     fileprivate var isHeading: Bool { self == .title || self == .heading || self == .subheading }
+
+    /// The same style as notes are stored with. Body stands for lists, whose text looks like it.
+    fileprivate var style: NoteBody.Paragraph.Style {
+        switch self {
+        case .title: .title
+        case .heading: .heading
+        case .subheading: .subheading
+        case .monostyled: .monostyled
+        default: .body
+        }
+    }
 
     private static let paragraphStyles: [(name: String, command: NotesCommand)] = [
         ("Title", .title), ("Heading", .heading), ("Subheading", .subheading), ("Body", .body),
