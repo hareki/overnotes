@@ -9,8 +9,16 @@ public struct StyledRun: Equatable, Sendable {
     public var strikethrough = false
     public var highlight: Highlight?
     public var link: URL?
+    public var tint: Tint?
+    /// A font picked by hand. What is nil comes from the style of the paragraph.
+    public var fontName: String?
+    public var fontSize: Double?
+    /// 1 for superscript, -1 for subscript, and further from 0 for one inside another.
+    public var superscript = 0
 
     public enum Highlight: UInt64, Sendable { case purple = 1, pink, orange, mint, blue }
+    /// A color picked by hand.
+    public struct Tint: Equatable, Sendable { public let red, green, blue: Double }
 
     init(_ text: String) { self.text = text }
 }

@@ -37,19 +37,10 @@ public struct NoteBody: Equatable, Sendable {
     }
 
     public struct Span: Equatable, Sendable {
-        /// A color picked by hand.
-        public struct Tint: Equatable, Sendable { public let red, green, blue: Double }
-
         /// Hashtags and mentions, or links to other notes. Notes keeps them as attachments.
         public enum Reference: Sendable { case tag, note }
 
         public var run: StyledRun
-        public var tint: Tint?
-        /// A font picked by hand. What is nil comes from the style of the paragraph.
-        public var fontName: String?
-        public var fontSize: Double?
-        /// 1 for superscript, -1 for subscript, and further from 0 for one inside another.
-        public var superscript = 0
         public var reference: Reference?
     }
 
@@ -154,8 +145,8 @@ extension NoteBody.Span {
         run = StyledRun(text)
         let font = try message.message(3)
         // Names of system fonts start with a dot, and a size of 0 stands for none.
-        fontName = font?.string(1).flatMap { $0.isEmpty || $0.hasPrefix(".") ? nil : $0 }
-        fontSize = font?.float(2).flatMap { $0 > 0 ? $0 : nil }
+        run.fontName = font?.string(1).flatMap { $0.isEmpty || $0.hasPrefix(".") ? nil : $0 }
+        run.fontSize = font?.float(2).flatMap { $0 > 0 ? $0 : nil }
         // Titles and headings are bold unless the text says otherwise or has its own font.
         let isBoldByDefault = font == nil && style.isHeading
         let emphasis = message.integer(5) ?? (isBoldByDefault ? 1 : 0)
@@ -163,11 +154,11 @@ extension NoteBody.Span {
         run.italic = emphasis & 2 != 0
         run.underline = message.integer(6) ?? 0 != 0
         run.strikethrough = message.integer(7) ?? 0 != 0
-        superscript = Int(Int64(bitPattern: message.integer(8) ?? 0))
+        run.superscript = Int(Int64(bitPattern: message.integer(8) ?? 0))
         run.link = message.string(9).flatMap(URL.init(string:))
         run.highlight = message.integer(14).flatMap(StyledRun.Highlight.init)
-        tint = try message.message(10).map {
-            Tint(red: $0.float(1) ?? 0, green: $0.float(2) ?? 0, blue: $0.float(3) ?? 0)
+        run.tint = try message.message(10).map {
+            StyledRun.Tint(red: $0.float(1) ?? 0, green: $0.float(2) ?? 0, blue: $0.float(3) ?? 0)
         }
     }
 }

@@ -80,7 +80,7 @@ private struct ParagraphView: View {
         case .numbered:
             // The number takes the size of the text, but not its font.
             Text("\(paragraph.number ?? 1).")
-                .font(.system(size: (paragraph.spans.first?.fontSize ?? paragraph.style.fontSize) * zoom))
+                .font(.system(size: (paragraph.spans.first?.run.fontSize ?? paragraph.style.fontSize) * zoom))
                 .monospacedDigit()
                 .fixedSize()
                 .padding(.trailing, 3)
@@ -250,7 +250,7 @@ extension NoteBody.Span {
         let font = font(in: style, zoom: zoom)
         var attributed = AttributedString(run.text)
         attributed.font = font
-        if superscript != 0 { attributed.baselineOffset = CGFloat(superscript) * size(in: style) * 0.4 * zoom }
+        if run.superscript != 0 { attributed.baselineOffset = CGFloat(run.superscript) * size(in: style) * 0.4 * zoom }
         if run.underline || run.link != nil || reference == .note { attributed.underlineStyle = .single }
         if run.strikethrough { attributed.strikethroughStyle = .single }
         attributed.link = run.link
@@ -268,20 +268,20 @@ extension NoteBody.Span {
         var traits: NSFontDescriptor.SymbolicTraits = []
         if run.bold { traits.insert(.bold) }
         if run.italic { traits.insert(.italic) }
-        let scale = superscript == 0 ? 1 : 0.83
-        return .inNotes(for: style, size: size(in: style) * scale, name: fontName, zoom: zoom, traits: traits)
+        let scale = run.superscript == 0 ? 1 : 0.83
+        return .inNotes(for: style, size: size(in: style) * scale, name: run.fontName, zoom: zoom, traits: traits)
     }
 
-    private func size(in style: NoteBody.Paragraph.Style) -> CGFloat { fontSize ?? style.fontSize }
+    private func size(in style: NoteBody.Paragraph.Style) -> CGFloat { run.fontSize ?? style.fontSize }
 
     /// The color of a highlight wins over that of a link, and both win over one picked by hand.
     private var color: Color? {
         if let highlight = run.highlight { return highlight.color }
-        return run.link == nil && reference == nil ? tint?.color : .accentColor
+        return run.link == nil && reference == nil ? run.tint?.color : .accentColor
     }
 }
 
-extension NoteBody.Span.Tint {
+extension StyledRun.Tint {
     /// Leaves out grays. They mostly come from text pasted out of a light window
     /// and would be hard to read in a dark one.
     fileprivate var color: Color? {
