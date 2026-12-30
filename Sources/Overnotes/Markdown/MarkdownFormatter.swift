@@ -197,12 +197,11 @@ final class MarkdownFormatter: @unchecked Sendable {
         guard !paste.highlights || highlighting != nil,
               let pasting = shortcuts[.paste]?.keyPress(),
               let moveRight = CGEvent.arrow(kVK_RightArrow),
-              let deletion = CGEvent.forwardDelete(),
-              let clipboard = BorrowedClipboard(holding: paste.content)
+              let deletion = CGEvent.forwardDelete()
         else { return nil }
         let editor = markdown.editor
 
-        func begin(with markdown: InlineMarkdown) -> KeyTap.Step? {
+        func begin(with markdown: InlineMarkdown, _ clipboard: BorrowedClipboard) -> KeyTap.Step? {
             let start = markdown.start, end = markdown.content.upperBound
 
             func finishPaste() -> KeyTap.Step? {
@@ -241,38 +240,69 @@ final class MarkdownFormatter: @unchecked Sendable {
                 })
         }
 
-        guard paste.typesLastCharacter, let typed = markdown.typed, let character = typed.typedText
-        else { return begin(with: markdown) }
-        var complete = markdown
-        complete.text += character
-        complete.noteLength += character.utf16.count
-        complete.typed = nil
+        return borrowClipboard(
+            for: paste.content, in: editor, caret: markdown.caret, length: markdown.noteLength, typing: markdown.typed
+        ) { clipboard in
+            guard paste.typesLastCharacter, let typed = markdown.typed, let character = typed.typedText
+            else { return begin(with: markdown, clipboard) ?? markdown.typed.map { KeyTap.Step(keyPresses: [$0]) } }
+            var complete = markdown
+            complete.text += character
+            complete.noteLength += character.utf16.count
+            complete.typed = nil
+            return KeyTap.Step(
+                keyPresses: [typed], isDone: { [complete] in complete.isInPlace },
+                then: { [complete] isDone in
+                    if isDone { return begin(with: complete, clipboard) }
+                    clipboard.restore()
+                    return nil
+                })
+        }
+    }
+
+    /// Goes on with `edit` once `content` is on the clipboard.
+    /// - Parameters:
+    ///   - caret: Where the edit expects the caret, in a note of this `length`.
+    ///   - typed: The key press that the edit takes the place of. It is typed after all if the
+    ///     clipboard is not to be had soon, or if the note or the caret changed in the meantime.
+    private func borrowClipboard(
+        for content: NotesRichText, in editor: NoteEditor, caret: Int, length: Int, typing typed: CGEvent?,
+        then edit: @escaping (BorrowedClipboard) -> KeyTap.Step?
+    ) -> KeyTap.Step {
+        let request = ClipboardRequest()
         return KeyTap.Step(
-            keyPresses: [typed], isDone: { [complete] in complete.isInPlace },
-            then: { [complete] isDone in
-                if isDone { return begin(with: complete) }
-                clipboard.restore()
-                return nil
+            isDone: { request.isAnswered },
+            then: { _ in
+                let growth = (editor.length ?? length) - length, selection = editor.selection
+                if growth == 0, selection == caret..<caret, let clipboard = request.borrow(for: content) {
+                    return edit(clipboard)
+                }
+                guard let typed else { return nil }
+                // The user has put the caret somewhere else, where it should stay.
+                if let selection, selection != caret + growth..<caret + growth, let character = typed.typedText {
+                    _ = editor.replace(caret..<caret, with: character)
+                    return nil
+                }
+                return KeyTap.Step(keyPresses: [typed])
             })
     }
 
     private func edit(_ plan: KeyPlan, on line: Line, length: Int, typed: CGEvent) -> KeyTap.Step? {
         guard let keyPresses = keyPresses(for: plan, typed: typed) else { return nil }
-        var clipboard: BorrowedClipboard?
-        if let item = plan.checkedItem {
-            clipboard = BorrowedClipboard(holding: item)
-            guard clipboard != nil else { return nil }
+        let editor = line.editor
+        func press(_ clipboard: BorrowedClipboard?) -> KeyTap.Step {
+            KeyTap.Step(
+                keyPresses: keyPresses,
+                isDone: {
+                    guard let caret = editor.caret else { return false }
+                    return plan.isDone(caretMoved: caret - line.caret, growth: editor.length.map { $0 - length })
+                },
+                then: { [self] _ in
+                    clipboard?.restore()
+                    return finish()
+                })
         }
-        return KeyTap.Step(
-            keyPresses: keyPresses,
-            isDone: {
-                guard let caret = line.editor.caret else { return false }
-                return plan.isDone(caretMoved: caret - line.caret, growth: line.editor.length.map { $0 - length })
-            },
-            then: { [self] _ in
-                clipboard?.restore()
-                return finish()
-            })
+        guard let item = plan.checkedItem else { return press(nil) }
+        return borrowClipboard(for: item, in: editor, caret: line.caret, length: length, typing: typed, then: press)
     }
 
     private func finish() -> KeyTap.Step? {
