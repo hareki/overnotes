@@ -41,12 +41,12 @@ private let boldItalic = ".AppleSystemUIFontEmphasizedItalic"
         (nil, "1.", .numberedList),
     ] as [(String?, String?, NotesCommand?)])
     func paragraphStyle(name: String?, list: String?, expected: NotesCommand?) {
-        #expect(SelectionStyles(of: described(("text", look(name, list: list)))).paragraph == expected)
+        #expect(SelectionStyles(of: described(("text", look(name, list: list)))).paragraph == Set([expected].compactMap(\.self)))
     }
 
     @Test func readsBlockQuotesFromTheirRTF() throws {
         let styles = SelectionStyles(of: try quoted(("struck", [.strikethroughStyle: 1]), (" ", [:])))
-        #expect(styles.paragraph == .blockQuote)
+        #expect(styles.paragraph == [.blockQuote])
         #expect(styles.inline == [.strikethrough])
     }
 
@@ -114,6 +114,27 @@ func plan(_ source: String, as text: StyledText) -> Conversion? {
         #expect(plan(source, as: described((String(source.dropLast()), look("Fixed width")))) == nil)
     }
 
+    @Test func leavesCodeInQuotesAlone() throws {
+        let code: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)]
+        let text = try quoted(("a `b", code))
+        #expect(plan("a `b`", as: text) == nil)
+        #expect(SelectionStyles(of: text).paragraph == [.monostyled, .blockQuote])
+        // Emoji come in a font of their own.
+        let emoji: [NSAttributedString.Key: Any] = [.font: NSFont(name: "AppleColorEmoji", size: 12)!]
+        #expect(plan("🚀 a `b`", as: try quoted(("🚀", emoji), (" a `b", code))) == nil)
+        // A font picked by hand makes no code.
+        let menlo: [NSAttributedString.Key: Any] = [.font: NSFont(name: "Menlo-Regular", size: 13)!]
+        let plain: [NSAttributedString.Key: Any] = [.font: NSFont(name: "HelveticaNeue", size: 13)!]
+        #expect(plan("npm run **a**", as: try quoted(("npm", menlo), (" run **a*", plain))) != nil)
+    }
+
+    /// Whether a quote already has a checklist in it cannot be told, and a pasted item would
+    /// leave the quote.
+    @Test func makesChecklistsInQuotesWithoutRemovingOne() throws {
+        #expect(plan("[] ", as: try quoted(("[]", [:])))?.plan?.keystrokes.suffix(2) == [.command(.body), .command(.checklist)])
+        #expect(plan("[x] ", as: try quoted(("[x]", [:]))) == nil)
+    }
+
     @Test func onlyDropsTheMarkerOfAStyleThatIsAlreadyThere() throws {
         let dropped: [Keystroke] = [.typed, .deleteBackward, .deleteBackward, .deleteBackward]
         let checklist = described(("[]", look(nil, list: "checklist item, completed")))
@@ -127,7 +148,7 @@ func plan(_ source: String, as text: StyledText) -> Conversion? {
         let url = URL(string: "https://a.dev")!
         let text = described(
             ("say **a ", look()), ("b", look(font: italic)), ("c", look(with: [.accessibilityLink: url])), ("*", look()))
-        #expect(plan("say **a bc**", as: text)?.paste?.content == [
+        #expect(plan("say **a bc**", as: text)?.paste?.content.runs == [
             StyledRun("a ").adding(.bold), StyledRun("b").adding(.italic).adding(.bold),
             StyledRun("c").adding(.link(url)).adding(.bold),
         ])
@@ -155,19 +176,19 @@ func plan(_ source: String, as text: StyledText) -> Conversion? {
         let superscript = look(size: 13 * 0.83, with: [.accessibilitySuperscript: 1])
         // A single edit keeps the look of all the text, but not of a part of it.
         #expect(plan("*a*", as: described(("*a", georgia)))?.swap != nil)
-        let content = plan("*a b2*", as: described(("*a ", look()), ("b", georgia), ("2", superscript)))?.paste?.content
+        let content = plan("*a b2*", as: described(("*a ", look()), ("b", georgia), ("2", superscript)))?.paste?.content.runs
         #expect(content?.map(\.fontName) == [nil, "Georgia", nil])
         #expect(content?.map(\.bold) == [false, true, false])
         #expect(content?.map(\.tint) == [nil, .init(red: 1, green: 0, blue: 0), nil])
         #expect(content?.map(\.superscript) == [0, 0, 1])
-        #expect(plan("[a](b.dev)", as: described(("[a](b.dev", georgia)))?.paste?.content.first?.tint != nil)
+        #expect(plan("[a](b.dev)", as: described(("[a](b.dev", georgia)))?.paste?.content.runs.first?.tint != nil)
     }
 
     @Test func keepsWhatWasPickedByHandInQuotes() throws {
         let georgia: [NSAttributedString.Key: Any] = [.font: NSFont(name: "Georgia", size: 13)!, .foregroundColor: NSColor.red]
         // Helvetica Neue is what RTF has for the system font.
         let plain: [NSAttributedString.Key: Any] = [.font: NSFont(name: "HelveticaNeue", size: 13)!]
-        let content = plan("*a b*", as: try quoted(("*a ", plain), ("b", georgia)))?.paste?.content
+        let content = plan("*a b*", as: try quoted(("*a ", plain), ("b", georgia)))?.paste?.content.runs
         #expect(content?.map(\.fontName) == [nil, "Georgia"])
         #expect(content?.last?.tint != nil)
     }
@@ -183,13 +204,6 @@ func plan(_ source: String, as text: StyledText) -> Conversion? {
         for (style, size) in [("Body", 26.0), ("Title", 30), ("Heading", 12), ("Subheading", 19.5)] {
             #expect(plan("[a](b.dev)", as: described(("[a](b.dev", look(style, size: size)))) != nil, "\(style)")
         }
-    }
-
-    @Test func leavesTheColorsOfLinksAndHighlightsToNotes() {
-        let blue: [NSAttributedString.Key: Any] = [.accessibilityForegroundColor: NSColor.systemBlue.cgColor]
-        let link = look(with: blue.merging([.accessibilityLink: URL(string: "https://a.dev")!]) { $1 })
-        let text = described(("**a", link), ("b", look("Body, Mint highlight", with: blue)), ("*", look()))
-        #expect(plan("**ab**", as: text)?.paste?.content.map(\.tint) == [nil, nil])
     }
 
     /// Notes names the font that draws a symbol, once it has opened the note again.
@@ -284,14 +298,32 @@ func plan(_ source: String, as text: StyledText) -> Conversion? {
         }
     }
 
+    @Test func leavesTheColorsOfLinksAndHighlightsToNotes() {
+        let blue: [NSAttributedString.Key: Any] = [.accessibilityForegroundColor: NSColor.systemBlue.cgColor]
+        let link = look(with: blue.merging([.accessibilityLink: URL(string: "https://a.dev")!]) { $1 })
+        let text = described(("**a", link), ("b", look("Body, Mint highlight", with: blue)), ("*", look()))
+        #expect(plan("**ab**", as: text)?.paste?.content.runs.map(\.tint) == [nil, nil])
+    }
+
     @Test func headingsAreBoldAlready() {
         let conversion = plan("**b**", as: described(("**b*", look("Title", font: bold))))
         #expect(conversion == .swap(.init(source: 0..<4, content: "b", command: nil)))
     }
 
     @Test func pastesKeepAHeading() {
-        #expect(plan("[a](b.dev)", as: described(("[a](b.dev", look("Title", font: bold))))?.paste?.heading == .title)
-        #expect(plan("[a](b.dev)", as: described(("[a](b.dev", look())))?.paste?.heading == nil)
+        #expect(plan("[a](b.dev)", as: described(("[a](b.dev", look("Title", font: bold))))?.paste?.content.paragraph == .init(style: .title))
+        #expect(plan("[a](b.dev)", as: described(("[a](b.dev", look())))?.paste?.content.paragraph == nil)
+    }
+
+    @Test func pastesKeepTheAlignment() {
+        let centered: [NSAttributedString.Key: Any] = [.accessibilityAlignment: 2]
+        for (style, expected) in [("Title", NoteBody.Paragraph.Style.title), ("Body", .body)] {
+            let text = described(("[a](b.dev", look(style, with: centered)))
+            #expect(plan("[a](b.dev)", as: text)?.paste?.content.paragraph == .init(style: expected, alignment: .center))
+        }
+        let item = plan("[x] ", as: described(("[x]", look(with: centered))))?.plan?.checkedItem?.paragraph
+        #expect(item == .init(style: .checklist, alignment: .center, isChecked: true))
+        #expect(plan("[a](b.dev)", as: described(("[a](b.dev", look(list: "dash", with: centered))))?.paste?.content.paragraph == nil)
     }
 
     @Test func refusesToLoseAttachments() {
@@ -309,9 +341,9 @@ func plan(_ source: String, as text: StyledText) -> Conversion? {
         let b = StyledRun("b").adding(.strikethrough)
         // A quote in a single style, one with another style in front, and one with several.
         #expect(plan("a **b**", as: try quoted(("a **b*", struck)))?.swap != nil)
-        #expect(plan("a **b**", as: try quoted(("a ", [:]), ("**b*", struck)))?.paste?.content == [b.adding(.bold)])
+        #expect(plan("a **b**", as: try quoted(("a ", [:]), ("**b*", struck)))?.paste?.content.runs == [b.adding(.bold)])
         let several = try quoted(("**a ", [:]), ("b", struck), ("*", [:]))
-        #expect(plan("**a b**", as: several)?.paste?.content == [StyledRun("a ").adding(.bold), b.adding(.bold)])
+        #expect(plan("**a b**", as: several)?.paste?.content.runs == [StyledRun("a ").adding(.bold), b.adding(.bold)])
     }
 
     @Test func readsTheStyleOfQuotedText() {

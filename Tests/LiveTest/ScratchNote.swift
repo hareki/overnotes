@@ -185,7 +185,7 @@ final class ScratchNote {
         let range = start..<max(start, length)
         guard !range.isEmpty else { return "" }
         let text = editor.styledText(in: range)
-        let style = text?.paragraph
+        let style = text?.isQuoted == true ? .blockQuote : text?.paragraph
         var parts: [(styles: String, text: String)] = []
         for run in text?.runs ?? [] {
             let flags = [("b", run.bold), ("i", run.italic), ("s", run.strikethrough), ("h", run.highlight != nil), ("l", run.link != nil)]

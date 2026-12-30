@@ -35,7 +35,7 @@ Quick Open and the next and previous note have no shortcuts at first. Set the on
 | `[name](url)`     | Link          |
 
 Notes converts `--- `, `* `, `- ` and `1. ` itself while Edit > Substitutions > Smart Lists is on.
-Markdown is left alone in Monostyled paragraphs, and in some cases around text in scripts such as Thai and Hindi. So are links and text in several styles that have a font size picked by hand. Highlights use the color last picked in Notes.
+Markdown is left alone in Monostyled paragraphs, and in some cases around text in scripts such as Thai and Hindi. So are links and text in several styles that have a font size picked by hand. In a block quote, `[x] ` stays as typed. Highlights use the color last picked in Notes.
 Undo brings back what you typed. For inline styles that is without the last character, which never gets into the note.
 
 ## Toolbar

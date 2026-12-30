@@ -62,6 +62,9 @@ let cases = [
     Case(typed: "> **a *b* c** x", expected: "blockQuote: [b|a ][bi|b][b| c] x"),
     Case(typed: "> q ~~a *b* c~~ x", expected: "blockQuote: q [s|a ][is|b][s| c] x"),
     Case(typed: "> q ~~a `b`~~ x", expected: "blockQuote: q [s|a ][sh|b] x"),
+    Case(typed: "> ``` a `b` c", expected: "blockQuote: a `b` c"),
+    Case(typed: "> [] todo ~~b~~", expected: "blockQuote: todo [s|b]"),
+    Case(typed: "> [x] a", expected: "blockQuote: [x] a"),
 ]
 
 /// Typed right after coming back to Notes. Strikethrough is dimmed in the search field, and

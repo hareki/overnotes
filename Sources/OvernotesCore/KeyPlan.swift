@@ -19,30 +19,28 @@ public enum Keystroke: Equatable, Sendable {
 /// back exactly what was typed.
 public struct KeyPlan: Equatable, Sendable {
     public private(set) var keystrokes: [Keystroke] = [.typed]
-    /// The checked item that the clipboard has to hold when `.command(.paste)` arrives.
-    public private(set) var checkedItem: StyledRun?
+    /// What the clipboard has to hold when `.command(.paste)` arrives.
+    public private(set) var checkedItem: NotesRichText?
     /// How far the edit leaves the caret from where it was, in UTF-16 units.
     private let caretOffset: Int
 
-    /// Drops the marker, and runs the command that it stands for unless the paragraph has
-    /// the style already.
-    init(dropping marker: String, thenRunning command: NotesCommand? = nil) {
+    /// Drops the marker, and runs the commands that it stands for.
+    init(dropping marker: String, thenRunning commands: [NotesCommand] = []) {
         caretOffset = -marker.utf16.count
         keystrokes += Array(repeating: .deleteBackward, count: marker.count + 1)
-        if let command { keystrokes.append(.command(command)) }
-        // On an empty line Block Quote alone leaves the text title-sized.
-        if command == .blockQuote { keystrokes.append(.command(.body)) }
+        keystrokes += commands.map(Keystroke.command)
     }
 
     /// "Mark as Checked" ignores an item created in the same breath, so paste an item that
     /// is already checked and drop its placeholder. That happens in front of the marker, so
     /// that nothing is selected when the command arrives.
-    init(checkedItemInPlaceOf marker: String) {
+    init(checkedItemInPlaceOf marker: String, alignment: NoteBody.Paragraph.Alignment) {
         caretOffset = -marker.utf16.count
         keystrokes += Array(repeating: .moveLeft, count: marker.count + 1)
         keystrokes += [.command(.paste), .deleteBackward]
         keystrokes += Array(repeating: .deleteForward, count: marker.count + 1)
-        checkedItem = StyledRun(" ")
+        checkedItem = NotesRichText(
+            runs: [StyledRun(" ")], paragraph: .init(style: .checklist, alignment: alignment, isChecked: true))
     }
 
     /// Whether the edit has come to its end.

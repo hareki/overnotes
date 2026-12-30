@@ -34,41 +34,46 @@ public struct StyledRun: Equatable, Sendable {
     init(_ text: String) { self.text = text }
 }
 
-/// Encodes styled text the way Notes puts its own text on the pasteboard, so that
-/// one paste carries exact native formatting.
-///
-/// The payload is a keyed archive of Notes' private `ICNotePasteboardData`, which
-/// wraps the protobuf that Notes also uses for note bodies.
-public enum NotesRichText {
+/// Styled text the way Notes puts its own on the pasteboard, so that one paste carries
+/// exact native formatting.
+public struct NotesRichText: Equatable, Sendable {
     public static let pasteboardType = "com.apple.notes.richtext"
 
-    /// The paragraph that text comes as.
-    public enum Paragraph: Sendable {
-        case title, heading, subheading
-        /// A checklist item that is checked off.
-        case checkedItem
+    /// The paragraph that text comes as. In the last line of a note, it takes the place of
+    /// the one that the text is pasted at the start of, so it has all that Notes tells of that.
+    /// Not the indent of body text, which it keeps to itself.
+    struct Paragraph: Equatable, Sendable {
+        let style: NoteBody.Paragraph.Style
+        var alignment = NoteBody.Paragraph.Alignment.natural
+        /// Whether it is a checklist item that is checked off.
+        var isChecked = false
     }
 
-    /// - Parameter paragraph: nil for text that joins the paragraph it is pasted into. At the
-    ///   start of a heading, that would turn it into body text.
-    public static func archive(_ runs: [StyledRun], as paragraph: Paragraph?) -> Data {
+    let runs: [StyledRun]
+    /// Nil for text that joins the paragraph it is pasted into. At the start of the last line
+    /// of a note, that would turn it into body text.
+    var paragraph: Paragraph?
+
+    public var text: String { runs.map(\.text).joined() }
+
+    /// A keyed archive of Notes' private `ICNotePasteboardData`, which wraps the protobuf that
+    /// Notes also uses for note bodies.
+    public var archive: Data {
         let archiver = NSKeyedArchiver(requiringSecureCoding: true)
         archiver.setClassName("ICNotePasteboardData", for: PasteboardData.self)
-        archiver.encode(PasteboardData(encode(runs, as: paragraph)), forKey: NSKeyedArchiveRootObjectKey)
+        archiver.encode(PasteboardData(encoded), forKey: NSKeyedArchiveRootObjectKey)
         archiver.finishEncoding()
         return archiver.encodedData
     }
 
-    static func encode(_ runs: [StyledRun], as paragraph: Paragraph? = nil) -> Data {
+    var encoded: Data {
         var string = ProtobufWriter()
-        string.write(Data(runs.map(\.text).joined().utf8), field: 2)
-        for run in runs {
-            string.write(encode(run, as: paragraph), field: 5)
-        }
+        string.write(Data(text.utf8), field: 2)
+        for run in runs { string.write(encode(run), field: 5) }
         return string.data
     }
 
-    private static func encode(_ run: StyledRun, as paragraph: Paragraph?) -> Data {
+    private func encode(_ run: StyledRun) -> Data {
         var writer = ProtobufWriter()
         writer.write(UInt64(run.text.utf16.count), field: 1)
         if let paragraph { writer.write(encode(paragraph), field: 2) }
@@ -95,23 +100,18 @@ public enum NotesRichText {
         return writer.data
     }
 
-    private static func encode(_ paragraph: Paragraph) -> Data {
-        let style: NoteBody.Paragraph.Style = switch paragraph {
-        case .title: .title
-        case .heading: .heading
-        case .subheading: .subheading
-        case .checkedItem: .checklist
-        }
+    private func encode(_ paragraph: Paragraph) -> Data {
         var writer = ProtobufWriter()
-        writer.write(style.rawValue, field: 1)
-        guard paragraph == .checkedItem else { return writer.data }
+        writer.write(paragraph.style.rawValue, field: 1)
+        if paragraph.alignment != .natural { writer.write(paragraph.alignment.rawValue, field: 2) }
+        guard paragraph.isChecked else { return writer.data }
 
         var todo = ProtobufWriter()
-        todo.write(uuid(), field: 1)
+        todo.write(Self.uuid(), field: 1)
         todo.write(1, field: 2)
         writer.write(1, field: 3)
         writer.write(todo.data, field: 5)
-        writer.write(uuid(), field: 9)
+        writer.write(Self.uuid(), field: 9)
         return writer.data
     }
 

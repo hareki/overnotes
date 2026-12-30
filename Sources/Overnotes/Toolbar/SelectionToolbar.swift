@@ -55,7 +55,7 @@ struct SelectionToolbar: View {
     }
 
     private func isOn(_ command: NotesCommand) -> Bool {
-        model.styles.inline.contains(command) || model.styles.paragraph == command
+        model.styles.inline.contains(command) || model.styles.paragraph.contains(command)
     }
 
     private static let paragraphStyles: [[NotesCommand]] = [

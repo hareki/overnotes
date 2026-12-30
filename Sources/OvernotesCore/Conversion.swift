@@ -26,9 +26,7 @@ public enum Conversion: Equatable, Sendable {
     public struct Paste: Equatable, Sendable {
         /// As in `Swap`.
         public let source: Range<Int>
-        public let content: [StyledRun]
-        /// The heading that this is in, if any.
-        public let heading: NotesRichText.Paragraph?
+        public let content: NotesRichText
         /// Whether to highlight the content afterwards. Only Notes knows which color was
         /// picked last, so that takes its command.
         public let highlights: Bool
@@ -47,13 +45,20 @@ public enum Conversion: Equatable, Sendable {
 
         switch trigger {
         // These commands are switches: using them again would remove the style.
-        case .paragraph(.checklist) where style == .checklist,
-             .paragraph(.blockQuote) where style == .blockQuote:
+        case .paragraph(.checklist) where style == .checklist, .paragraph(.blockQuote) where text.isQuoted:
             self = .keys(KeyPlan(dropping: prefix))
+        // In a quote it may be one already, which cannot be told. After Body it is none.
+        case .paragraph(.checklist) where text.isQuoted:
+            self = .keys(KeyPlan(dropping: prefix, thenRunning: [.body, .checklist]))
+        // On an empty line Block Quote alone leaves the text title-sized.
+        case .paragraph(.blockQuote):
+            self = .keys(KeyPlan(dropping: prefix, thenRunning: [.blockQuote, .body]))
         case .paragraph(let command):
-            self = .keys(KeyPlan(dropping: prefix, thenRunning: command))
+            self = .keys(KeyPlan(dropping: prefix, thenRunning: [command]))
         case .checkedItem:
-            self = .keys(KeyPlan(checkedItemInPlaceOf: prefix))
+            // The item is pasted, and would come without the quote.
+            guard !text.isQuoted else { return nil }
+            self = .keys(KeyPlan(checkedItemInPlaceOf: prefix, alignment: text.alignment))
 
         case .inline(let inline, let source, let range):
             let content = text.runs(in: range), plainContent = prefix.substring(utf16: range)
@@ -65,7 +70,7 @@ public enum Conversion: Equatable, Sendable {
             guard let last = markdown.last, last.takesOneKeyPress, !markdown.contains("\u{FFFC}") else { return nil }
 
             // Headings are bold by themselves.
-            let heading = style.flatMap(NotesRichText.Paragraph.init(heading:)), inHeading = heading != nil
+            let inHeading = style?.isHeading == true
             let isNew = content.contains { $0.lacks(inline, inHeading: inHeading) }
             // In front of the source, the caret takes on the style of the character before.
             let surroundings = max(source.lowerBound - 1, 0)..<source.upperBound
@@ -77,7 +82,9 @@ public enum Conversion: Equatable, Sendable {
                 guard !content.contains(where: { $0.fontSize != nil || $0.hasUnknownLink }) else { return nil }
                 let runs = text.runs(in: source)
                 self = .paste(Paste(
-                    source: source, content: content.map { $0.adding(inline, inHeading: inHeading) }, heading: heading,
+                    source: source,
+                    content: NotesRichText(
+                        runs: content.map { $0.adding(inline, inHeading: inHeading) }, paragraph: .init(around: text)),
                     highlights: inline == .highlight && isNew,
                     typesLastCharacter: ![runs.first, runs.last].compactMap(\.self).haveOneStyle))
             }
@@ -86,13 +93,11 @@ public enum Conversion: Equatable, Sendable {
 }
 
 extension NotesRichText.Paragraph {
-    fileprivate init?(heading style: NotesCommand) {
-        switch style {
-        case .title: self = .title
-        case .heading: self = .heading
-        case .subheading: self = .subheading
-        default: return nil
-        }
+    /// Nil where text gets the right paragraph by itself. Lists and quotes are such places, as
+    /// they always end with a line break, which keeps their style.
+    fileprivate init?(around text: StyledText) {
+        guard let style = text.paragraph, style.isHeading || (style == .body && text.alignment != .natural) else { return nil }
+        self.init(style: style.style, alignment: text.alignment)
     }
 }
 

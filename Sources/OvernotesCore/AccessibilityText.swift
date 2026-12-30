@@ -4,6 +4,9 @@ import AppKit
 public struct StyledText {
     /// The style of the paragraph that the text starts in, or nil if it is an unknown one.
     public let paragraph: NotesCommand?
+    var alignment = NoteBody.Paragraph.Alignment.natural
+    /// Whether that paragraph is in a block quote. Of the styles there, only Monostyled is known.
+    public var isQuoted = false
     package let runs: [StyledRun]
 
     /// - Parameter range: in UTF-16 units.
@@ -26,8 +29,11 @@ extension StyledText {
     public init(described text: NSAttributedString) {
         let start = text.length > 0 ? text.attributes(at: 0, effectiveRange: nil) : [:]
         let runs = text.runs, fonts = runs.map { DrawnFont($0.text, attributes: $0.attributes) }.picked
+        // The numbers are not those of `NSTextAlignment`, which has right and center swapped.
+        let alignments: [Int: NoteBody.Paragraph.Alignment] = [1: .right, 2: .center, 3: .justified]
         self.init(
             paragraph: .paragraphStyle(start),
+            alignment: (start[.accessibilityAlignment] as? Int).flatMap { alignments[$0] } ?? .natural,
             runs: zip(runs, fonts).map { StyledRun($0.text, attributes: $0.attributes, font: $1) })
     }
 
@@ -37,7 +43,12 @@ extension StyledText {
         let fonts = text.runs.map { DrawnFont($0.text, rtfAttributes: $0.attributes) }.picked
         let runs = zip(text.runs, fonts).map { StyledRun($0.text, rtfAttributes: $0.attributes, font: $1) }
         guard !runs.contains(nil) else { return nil }
-        self.init(paragraph: .blockQuote, runs: runs.compactMap(\.self))
+        // Another font stands in for characters that this one lacks, such as emoji.
+        let start = (text.string as NSString).paragraphRange(for: NSRange(location: 0, length: 0))
+        let isCode = text.attributedSubstring(from: start).runs.contains {
+            ($0.attributes[.font] as? NSFont)?.fontName.hasPrefix(".AppleSystemUIFontMonospaced") == true
+        }
+        self.init(paragraph: isCode ? .monostyled : nil, isQuoted: true, runs: runs.compactMap(\.self))
     }
 }
 
@@ -174,10 +185,10 @@ extension NotesCommand {
         }
     }
 
-    fileprivate var isHeading: Bool { self == .title || self == .heading || self == .subheading }
+    var isHeading: Bool { self == .title || self == .heading || self == .subheading }
 
     /// The same style as notes are stored with. Body stands for lists, whose text looks like it.
-    fileprivate var style: NoteBody.Paragraph.Style {
+    var style: NoteBody.Paragraph.Style {
         switch self {
         case .title: .title
         case .heading: .heading

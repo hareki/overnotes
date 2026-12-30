@@ -4,13 +4,14 @@ import Foundation
 public struct SelectionStyles: Equatable {
     /// Inline styles that all of the selected text has.
     public private(set) var inline: Set<NotesCommand> = []
-    public private(set) var paragraph: NotesCommand?
+    /// Block quotes have another style in them.
+    public private(set) var paragraph: Set<NotesCommand> = []
 
     public init() {}
 
     /// - Parameter text: The selection as Notes describes it.
     public init(of text: StyledText) {
-        paragraph = text.paragraph
+        paragraph = Set([text.paragraph, text.isQuoted ? .blockQuote : nil].compactMap(\.self))
 
         let runs = text.runs.filter { !$0.text.allSatisfy(\.isWhitespace) }
         guard !runs.isEmpty else { return }

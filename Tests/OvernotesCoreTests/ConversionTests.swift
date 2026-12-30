@@ -38,7 +38,7 @@ private struct Replay {
 
     private static func length(of cells: ArraySlice<Character>) -> Int { String(cells).utf16.count }
 
-    private mutating func press(_ keystroke: Keystroke, typed: Character, item: StyledRun?) {
+    private mutating func press(_ keystroke: Keystroke, typed: Character, item: NotesRichText?) {
         switch keystroke {
         case .typed: insert(String(typed))
         case .deleteBackward:
@@ -110,8 +110,8 @@ extension Conversion {
         let paste = try #require(convert(source)?.paste)
         // Without the last character, which is still to be typed.
         #expect(paste.source == range)
-        #expect(paste.content.map(\.text) == [name])
-        #expect(paste.content.first?.link == URL(string: "https://a.dev"))
+        #expect(paste.content.runs.map(\.text) == [name])
+        #expect(paste.content.runs.first?.link == URL(string: "https://a.dev"))
         #expect(!paste.highlights && !paste.typesLastCharacter)
     }
 
@@ -120,14 +120,14 @@ extension Conversion {
         for (marks, style) in [("**", InlineStyle.bold), ("~~", .strikethrough)] {
             let runs = [StyledRun(marks + "a "), content[1], StyledRun(String(marks.dropLast()))]
             let paste = convert(marks + "a b" + marks, as: runs)?.paste
-            #expect(paste?.content == content.map { $0.adding(style) })
+            #expect(paste?.content.runs == content.map { $0.adding(style) })
             #expect(paste?.highlights == false)
         }
     }
 
     @Test func pastedItalicsKeepAHeadingBold() {
         let runs = [StyledRun("a ").adding(.strikethrough), StyledRun("*b")]
-        let run = convert("a *b*", in: .heading, as: runs)?.paste?.content.first
+        let run = convert("a *b*", in: .heading, as: runs)?.paste?.content.runs.first
         #expect(run?.italic == true)
         #expect(run?.bold == true)
     }
@@ -135,7 +135,7 @@ extension Conversion {
     @Test func highlightKeepsOtherStyles() {
         let bold = StyledRun("c").adding(.bold)
         let paste = convert("a `b c`", as: [StyledRun("a `b "), bold])?.paste
-        #expect(paste?.content == [StyledRun("b "), bold])
+        #expect(paste?.content.runs == [StyledRun("b "), bold])
         #expect(paste?.highlights == true)
     }
 
@@ -176,7 +176,7 @@ extension Conversion {
 
 @Suite struct RichText {
     @Test func encodesTextAndRuns() {
-        let data = NotesRichText.encode([StyledRun("a"), StyledRun("b").adding(.bold)])
+        let data = NotesRichText(runs: [StyledRun("a"), StyledRun("b").adding(.bold)]).encoded
         #expect(Array(data) == [0x12, 2, 0x61, 0x62, 0x2a, 2, 0x08, 1, 0x2a, 4, 0x08, 1, 0x28, 1])
     }
 
@@ -196,16 +196,20 @@ extension Conversion {
         small.superscript = -1
         let runs = [bold, struck, marked, link, custom, small]
 
-        let paragraphs = try NoteBody(compressed: Run.document(NotesRichText.encode(runs, as: .checkedItem))).paragraphs
+        func paragraphs(as paragraph: NotesRichText.Paragraph) throws -> [NoteBody.Paragraph] {
+            try NoteBody(compressed: Run.document(NotesRichText(runs: runs, paragraph: paragraph).encoded)).paragraphs
+        }
+        let items = try paragraphs(as: .init(style: .checklist, isChecked: true))
 
-        #expect(paragraphs.count == 1)
-        #expect(paragraphs.first?.style == .checklist)
-        #expect(paragraphs.first?.isChecked == true)
-        #expect(paragraphs.first?.spans.map(\.run) == runs)
+        #expect(items.count == 1)
+        #expect(items.first?.style == .checklist)
+        #expect(items.first?.isChecked == true)
+        #expect(items.first?.spans.map(\.run) == runs)
 
-        for (paragraph, style) in [(NotesRichText.Paragraph.title, NoteBody.Paragraph.Style.title), (.heading, .heading), (.subheading, .subheading)] {
-            let headings = try NoteBody(compressed: Run.document(NotesRichText.encode(runs, as: paragraph))).paragraphs
-            #expect(headings.map(\.style) == [style])
+        for style in [NoteBody.Paragraph.Style.title, .heading, .subheading, .body] {
+            let written = try paragraphs(as: .init(style: style, alignment: .center))
+            #expect(written.map(\.style) == [style])
+            #expect(written.map(\.alignment) == [.center])
         }
     }
 }

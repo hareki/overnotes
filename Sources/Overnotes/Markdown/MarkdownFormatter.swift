@@ -78,7 +78,7 @@ final class MarkdownFormatter: @unchecked Sendable {
         case .swap(let swap):
             edit(swap, of: markdown(swap.source, contentLength: swap.content.utf16.count))
         case .paste(let paste):
-            edit(paste, of: markdown(paste.source, contentLength: paste.content.map(\.text.utf16.count).reduce(0, +)))
+            edit(paste, of: markdown(paste.source, contentLength: paste.content.text.utf16.count))
         case .keys(let plan):
             edit(plan, on: line, length: length, typed: typed)
         }
@@ -193,7 +193,7 @@ final class MarkdownFormatter: @unchecked Sendable {
               let pasting = shortcuts[.paste]?.keyPress(),
               let moveRight = CGEvent.arrow(kVK_RightArrow),
               let deletion = CGEvent.forwardDelete(),
-              let clipboard = BorrowedClipboard(holding: paste.content, as: paste.heading)
+              let clipboard = BorrowedClipboard(holding: paste.content)
         else { return nil }
         let editor = markdown.editor
 
@@ -255,7 +255,7 @@ final class MarkdownFormatter: @unchecked Sendable {
         guard let keyPresses = keyPresses(for: plan, typed: typed) else { return nil }
         var clipboard: BorrowedClipboard?
         if let item = plan.checkedItem {
-            clipboard = BorrowedClipboard(holding: [item], as: .checkedItem)
+            clipboard = BorrowedClipboard(holding: item)
             guard clipboard != nil else { return nil }
         }
         return KeyTap.Step(
