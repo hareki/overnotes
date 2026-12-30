@@ -87,6 +87,8 @@ extension MarkdownTrigger {
         guard let match = prefix.firstMatch(of: /\[([^\[\]]+)\]\(([^()\s]+(?:\([^()\s]*\)[^()\s]*)*)$/),
               let url = url(from: String(match.2))
         else { return nil }
+        // `![name](url)` is an image, and `a[i](b.c)` is code.
+        if let last = prefix[..<match.range.lowerBound].last, last == "!" || endsOperand(last) { return nil }
         let name = match.1
         return .inline(
             .link(url),

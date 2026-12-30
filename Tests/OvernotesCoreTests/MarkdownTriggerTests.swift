@@ -78,6 +78,7 @@ private func firstTrigger(typing text: String) -> MarkdownTrigger? {
         ("[api](a.dev:8080/x)", "api", "https://a.dev:8080/x"),
         ("[mail](mailto:a@b.co)", "mail", "mailto:a@b.co"),
         ("[tên](https://vi.dev)", "tên", "https://vi.dev"),
+        ("([docs](a.dev)", "docs", "https://a.dev"),
     ])
     func links(text: String, name: String, url: String) {
         guard case .inline(.link(let found), _, let content) = firstTrigger(typing: text) else {
@@ -88,7 +89,10 @@ private func firstTrigger(typing text: String) -> MarkdownTrigger? {
         #expect(text.substring(utf16: content) == name)
     }
 
-    @Test(arguments: ["[a](b)", "[](https://a.dev)", "f(x)", "[a] (https://a.dev)"])
+    @Test(arguments: [
+        "[a](b)", "[](https://a.dev)", "f(x)", "[a] (https://a.dev)",
+        "![cat](https://a.dev/cat.png)", "handlers[i](e.target)", "f(x)[i](e.target)",
+    ])
     func ignored(text: String) {
         #expect(firstTrigger(typing: text) == nil)
     }
