@@ -57,15 +57,17 @@ final class NotesSession {
     private func update() {
         retry?.cancel()
         let isActive = NSWorkspace.shared.frontmostApplication == process
+        // In another language no command is found, however long this waits.
+        let isUsable = isActive && menu.isInEnglish != false
         var isStarted = true
         // Asks for the preference first: only one that is read here is followed.
-        if preferences.formatsMarkdown, isActive {
+        if preferences.formatsMarkdown, isUsable {
             isStarted = startFormatter()
         } else {
             formatter?.stop()
             formatter = nil
         }
-        if preferences.showsSelectionToolbar, isActive {
+        if preferences.showsSelectionToolbar, isUsable {
             isStarted = toolbar.start() && isStarted
         } else {
             toolbar.stop()
@@ -119,6 +121,9 @@ final class NotesSession {
     func focusEditor(of note: String) async {
         await NoteEditor.focus(note, in: application)
     }
+
+    /// Nil when Notes does not answer.
+    var isInEnglish: Bool? { menu.isInEnglish }
 
     func titles(ofCommandsWith shortcuts: Set<Shortcut>) -> [Shortcut: String] {
         menu.titles(ofCommandsWith: shortcuts)

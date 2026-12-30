@@ -5,11 +5,14 @@ struct SettingsView: View {
     @Bindable var preferences: Preferences
     let hotKeys: ScopedHotKeys
     let access: NotesAccess
+    /// Nil while it is not known.
+    let isNotesInEnglish: () -> Bool?
     /// The titles of the Notes commands that have one of these shortcuts.
     let notesCommands: (Set<Shortcut>) -> [Shortcut: String]
 
     @ViewState private var recording: ShortcutAction?
     @ViewState private var replacedCommands: [Shortcut: String] = [:]
+    @ViewState private var needsEnglish = false
 
     var body: some View {
         Form {
@@ -55,6 +58,11 @@ struct SettingsView: View {
                         Under “System & App Protection Override”, click +, pick Overnotes, then Choose Apps, Notes \
                         and Always.
                         """)
+                } else if needsEnglish {
+                    Text("""
+                        In System Settings, go to General > Language & Region > Applications and set Notes to English. \
+                        Then open Notes again.
+                        """)
                 }
             }
         }
@@ -62,24 +70,29 @@ struct SettingsView: View {
         .scrollDisabled(true)
         .frame(width: 480)
         .fixedSize()
-        .onChange(of: preferences.shortcuts, initial: true, findReplacedCommands)
-        .onChange(of: access.isAllowed, findReplacedCommands)
+        .onChange(of: preferences.shortcuts, initial: true, askNotes)
+        .onChange(of: access.isAllowed, askNotes)
         // Notes may have been opened since, or its shortcuts changed in System Settings.
         // Quick Open does not activate Overnotes, so it does not have to wait for this.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            findReplacedCommands()
+            askNotes()
         }
     }
 
     /// Reads Notes' menu bar, which is too slow to repeat whenever the view updates.
-    private func findReplacedCommands() {
+    private func askNotes() {
+        needsEnglish = isNotesInEnglish() == false
         replacedCommands = notesCommands(Set(preferences.shortcuts.values))
     }
 
     private var accessNote: Text {
-        access.isAllowed
-            ? Text("\(Text(Image(systemName: "checkmark.circle.fill")).foregroundStyle(.green)) Overnotes can control Notes.")
-            : Text("\(warning) Overnotes cannot control Notes yet.")
+        if !access.isAllowed {
+            Text("\(warning) Overnotes cannot control Notes yet.")
+        } else if needsEnglish {
+            Text("\(warning) Overnotes can control Notes only in English.")
+        } else {
+            Text("\(Text(Image(systemName: "checkmark.circle.fill")).foregroundStyle(.green)) Overnotes can control Notes.")
+        }
     }
 }
 

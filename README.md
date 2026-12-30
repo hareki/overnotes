@@ -74,7 +74,7 @@ A shortcut that Notes uses itself no longer reaches Notes, and Settings tells yo
 
 ## Install
 
-Needs the Command Line Tools, not Xcode.
+Needs the Command Line Tools, not Xcode. Notes has to be in English, because Overnotes finds its commands by their titles. The text of your notes can be in any language. If your Mac is not in English, set Notes to English in System Settings > General > Language & Region > Applications.
 
 ```sh
 scripts/install.sh

@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let settings = SettingsWindow { [weak self, preferences] in
             SettingsView(
                 preferences: preferences, hotKeys: hotKeys, access: NotesAccess(),
+                isNotesInEnglish: { self?.session?.isInEnglish },
                 notesCommands: { self?.session?.titles(ofCommandsWith: $0) ?? [:] })
         }
         let quickOpen = QuickOpenController(

@@ -58,6 +58,15 @@ final class NotesMenu {
         return titles
     }
 
+    /// Whether Notes shows the English titles that commands are found by. Nil when it does not
+    /// answer.
+    var isInEnglish: Bool? {
+        let menus = application.menuBar?.menuItems ?? [], titles = menus.compactMap(\.title)
+        guard !menus.isEmpty, titles.count == menus.count else { return nil }
+        // Some other languages have one of them as well, such as "Format".
+        return Set(["Edit", "Format", "View"]).isSubset(of: titles)
+    }
+
     /// The order from Notes' settings, for folders that have none of their own. Nil when
     /// Notes does not answer.
     var defaultNoteOrder: NoteOrder? {
