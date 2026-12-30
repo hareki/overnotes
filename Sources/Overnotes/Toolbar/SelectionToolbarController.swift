@@ -33,16 +33,18 @@ final class SelectionToolbarController {
         self.preferences = preferences
     }
 
-    /// Call when Notes becomes the active app.
-    func start() {
-        guard observer == nil else { return }
+    /// Call when Notes becomes the active app. Returns whether it answered.
+    func start() -> Bool {
+        if observer != nil { return true }
         observer = SelectionObserver(application: application) { [unowned self] in scheduleUpdate() }
+        guard observer != nil else { return false }
         // Reports clicks in Notes, not those on the toolbar itself.
         mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [unowned self] in
             let isDown = $0.type == .leftMouseDown
             MainActor.assumeIsolated { isDown ? hide() : scheduleUpdate() }
         }
         scheduleUpdate()
+        return true
     }
 
     /// Call when Notes stops being the active app.

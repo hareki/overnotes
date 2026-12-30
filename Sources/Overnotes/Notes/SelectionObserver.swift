@@ -14,6 +14,7 @@ final class SelectionObserver {
     private let onChange: () -> Void
     private var observer: AXObserver!
 
+    /// Fails while Notes is too busy to answer, such as right after it opened.
     init?(application: AXUIElement, onChange: @escaping () -> Void) {
         self.onChange = onChange
         let created = AXObserverCreate(application.pid, { _, _, _, context in
@@ -24,7 +25,8 @@ final class SelectionObserver {
 
         let context = Unmanaged.passUnretained(self).toOpaque()
         for notification in Self.notifications {
-            AXObserverAddNotification(observer, application, notification as CFString, context)
+            let added = AXObserverAddNotification(observer, application, notification as CFString, context)
+            guard added == .success || added == .notificationUnsupported else { return nil }
         }
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
     }

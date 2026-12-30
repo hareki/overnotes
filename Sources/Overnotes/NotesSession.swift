@@ -55,20 +55,28 @@ final class NotesSession {
 
     /// Switches the features on or off.
     private func update() {
+        retry?.cancel()
         let isActive = NSWorkspace.shared.frontmostApplication == process
+        var isStarted = true
         // Asks for the preference first: only one that is read here is followed.
         if preferences.formatsMarkdown, isActive {
-            startFormatter()
+            isStarted = startFormatter()
         } else {
             formatter?.stop()
             formatter = nil
         }
         if preferences.showsSelectionToolbar, isActive {
-            toolbar.start()
+            isStarted = toolbar.start() && isStarted
         } else {
             toolbar.stop()
         }
         if !isActive { navigator.stop() }
+        if isStarted { return }
+        // Notes is still busy launching, or may not be controlled yet.
+        retry = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { self?.update() }
+        }
     }
 
     /// The formatter presses keys, and the same command can be on another one now.
@@ -77,29 +85,21 @@ final class NotesSession {
         update()
     }
 
-    private func startFormatter() {
-        guard formatter == nil || needsShortcuts else { return }
+    /// Returns whether Notes answered.
+    private func startFormatter() -> Bool {
+        if formatter != nil, !needsShortcuts { return true }
         // Read each time, which takes a few milliseconds, as they can be changed at any time.
         let shortcuts = menu.shortcuts()
-        if let formatter, !shortcuts.isEmpty {
-            formatter.shortcuts = shortcuts
-            needsShortcuts = false
-            return
-        }
-        guard !shortcuts.isEmpty, let formatMenu = menu.formatMenu,
-              let strikethrough = menu.item(for: .strikethrough)
-        else {
-            // Notes is still busy launching, or may not be controlled yet.
-            retry?.cancel()
-            retry = Task { [weak self] in
-                try? await Task.sleep(for: .seconds(1))
-                if !Task.isCancelled { self?.update() }
-            }
-            return
-        }
+        guard !shortcuts.isEmpty else { return false }
         needsShortcuts = false
+        if let formatter {
+            formatter.shortcuts = shortcuts
+            return true
+        }
+        guard let formatMenu = menu.formatMenu, let strikethrough = menu.item(for: .strikethrough) else { return false }
         formatter = MarkdownFormatter(
             pid: process.processIdentifier, formatMenu: formatMenu, strikethrough: strikethrough, shortcuts: shortcuts)
+        return formatter != nil
     }
 
     // MARK: For shortcuts and Settings
