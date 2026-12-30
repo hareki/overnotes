@@ -56,28 +56,59 @@ final class MarkdownFormatter: @unchecked Sendable {
             recentTyping.record(typed, at: .now)
             return .pass
         }
+        if line.isComposing {
+            recentTyping.record(typed, at: .now)
+            // Line markers have no words in them.
+            guard character != " ", let keyPress = keyPress.copy() else { return .pass }
+            return .replace(edit(afterComposing: character, with: keyPress))
+        }
         guard recentTyping.isReflected(in: line.prefix, at: .now) else {
             return .hold(until: { [self] in
-                currentLine().map { recentTyping.isReflected(in: $0.prefix, at: .now) } ?? true
+                currentLine().map { $0.isComposing || recentTyping.isReflected(in: $0.prefix, at: .now) } ?? true
             })
         }
 
         recentTyping.record(typed, at: .now)
-        guard let trigger = MarkdownTrigger.completed(by: character, after: line.prefix),
-              let conversion = conversion(for: trigger, on: line),
-              let edit = edit(for: conversion, on: line, typed: keyPress)
+        guard let keyPress = keyPress.copy(), let edit = edit(on: line, completedBy: character, typed: keyPress)
         else { return .pass }
         return .replace(edit)
     }
 
     // MARK: Edits
 
-    private func edit(for conversion: Conversion, on line: Line, typed: CGEvent) -> KeyTap.Step? {
-        guard let length = line.editor.length, let typed = typed.copy() else { return nil }
+    /// Leaves the key press to the input method, which ends the word it is composing with it, or
+    /// makes something else of it. Until the line ends with the character, it may only have
+    /// changed through an earlier key press.
+    private func edit(afterComposing character: Character, with keyPress: CGEvent) -> KeyTap.Step {
+        let deadline = SuspendingClock.now + .milliseconds(200)
+        func finishedLine() -> Line? {
+            currentLine().flatMap { !$0.isComposing && $0.prefix.last == character ? $0 : nil }
+        }
+        return KeyTap.Step(
+            keyPresses: [keyPress],
+            isDone: { finishedLine() != nil || .now > deadline },
+            then: { [self] _ in
+                // The line has a word where the keys typed letters and marks.
+                recentTyping = RecentTyping()
+                guard var line = finishedLine() else { return nil }
+                line.prefix.removeLast()
+                line.caret -= character.utf16.count
+                return edit(on: line, completedBy: character, typed: nil)
+            })
+    }
+
+    /// - Parameters:
+    ///   - line: The line up to the character that completes the Markdown.
+    ///   - typed: The key press for that character, or nil if it is in the note already.
+    private func edit(on line: Line, completedBy character: Character, typed: CGEvent?) -> KeyTap.Step? {
+        guard let trigger = MarkdownTrigger.completed(by: character, after: line.prefix),
+              let conversion = conversion(for: trigger, on: line), let length = line.editor.length
+        else { return nil }
         func markdown(_ source: Range<Int>, contentLength: Int) -> InlineMarkdown {
             InlineMarkdown(
                 editor: line.editor, start: line.start + source.lowerBound,
-                text: line.prefix.substring(utf16: source), contentLength: contentLength, noteLength: length, typed: typed)
+                text: line.prefix.substring(utf16: source) + (typed == nil ? String(character) : ""),
+                contentLength: contentLength, noteLength: length, typed: typed)
         }
         return switch conversion {
         case .swap(let swap):
@@ -85,7 +116,7 @@ final class MarkdownFormatter: @unchecked Sendable {
         case .paste(let paste):
             edit(paste, of: markdown(paste.source, contentLength: paste.content.text.utf16.count))
         case .keys(let plan):
-            edit(plan, on: line, length: length, typed: typed)
+            typed.flatMap { edit(plan, on: line, length: length, typed: $0) }
         }
     }
 
@@ -327,18 +358,20 @@ final class MarkdownFormatter: @unchecked Sendable {
 
     private struct Line {
         let editor: NoteEditor
-        let caret: Int
+        /// Whether an input method is still composing the word at the caret.
+        let isComposing: Bool
+        var caret: Int
         /// The paragraph's text before the caret.
-        let prefix: String
+        var prefix: String
         /// Where `prefix` starts in the note. The ranges in a `Conversion` are relative to it.
         var start: Int { caret - prefix.utf16.count }
     }
 
     private func currentLine() -> Line? {
         guard let editor = NoteEditor(focusedIn: application, patience: Self.patience),
-              let caret = editor.caret, !editor.isComposing, let prefix = editor.paragraphPrefix(upTo: caret)
+              let caret = editor.caret, let prefix = editor.paragraphPrefix(upTo: caret)
         else { return nil }
-        return Line(editor: editor, caret: caret, prefix: prefix)
+        return Line(editor: editor, isComposing: editor.isComposing, caret: caret, prefix: prefix)
     }
 
     private func conversion(for trigger: MarkdownTrigger, on line: Line) -> Conversion? {
