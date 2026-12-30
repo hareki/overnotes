@@ -88,7 +88,7 @@ final class NotesSession {
     func goToNote(_ step: ListStep) { navigator.go(step) }
 
     /// The note in the front window.
-    var shownNote: String? { NoteEditor(shownIn: application)?.noteIdentifier }
+    var shownNote: NoteEditor? { NoteEditor(shownIn: application) }
 
     /// The screen that Notes' front window is on.
     var screen: NSScreen? {

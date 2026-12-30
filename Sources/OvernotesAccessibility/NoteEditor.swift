@@ -60,6 +60,14 @@ package struct NoteEditor {
 
     package var selection: Range<Int>? { element.range(kAXSelectedTextRangeAttribute) }
 
+    /// How much Notes enlarges the note, or nil if its beginning does not tell.
+    package var zoom: Double? {
+        guard let length else { return nil }
+        let beginning: NSAttributedString? = element.value(
+            kAXAttributedStringForRangeParameterizedAttribute, for: (0..<min(length, 1000)).axValue)
+        return beginning?.notesZoom
+    }
+
     /// Where the caret is, or nil while text is selected.
     package var caret: Int? { selection.flatMap { $0.isEmpty ? $0.lowerBound : nil } }
 

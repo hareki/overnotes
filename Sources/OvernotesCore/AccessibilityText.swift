@@ -39,6 +39,19 @@ extension StyledText {
 }
 
 extension NSAttributedString {
+    /// How much Notes enlarges this text, which Accessibility only tells through the sizes of
+    /// its fonts. Nil if none of it is as large as body text, which is a size that no other
+    /// style has at any of these zoom levels.
+    package var notesZoom: Double? {
+        let levels: [Double] = [0.5, 0.75, 5 / 6, 1, 7 / 6, 1.25, 1.5, 5 / 3, 1.75, 2, 2.5, 3]
+        return runs.lazy.compactMap { run -> Double? in
+            guard let font = run.attributes[.accessibilityFont] as? [String: Any],
+                  let size = font["AXFontSize"] as? Double
+            else { return nil }
+            return levels.first { abs($0 * NoteBody.Paragraph.Style.body.fontSize - size) < 0.01 }
+        }.first
+    }
+
     fileprivate var runs: [(text: String, attributes: [Key: Any])] {
         var runs: [(String, [Key: Any])] = []
         enumerateAttributes(in: NSRange(location: 0, length: length)) { attributes, range, _ in

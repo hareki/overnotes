@@ -1,5 +1,7 @@
 import AppKit
+import OvernotesAccessibility
 import OvernotesCore
+import SwiftUI
 
 /// Quick Open: a panel over Notes that finds a note or folder and jumps to it.
 ///
@@ -11,6 +13,8 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
     private let openSettings: () -> Void
     private var panel: GlassPanel?
     private var model: QuickOpenModel?
+    /// The last zoom that Notes showed a note at, for when it does not show one.
+    @AppStorage("noteZoom") private var noteZoom = 1.0
 
     /// - Parameters:
     ///   - didOpen: Runs once Notes has been told what to show. The panel keeps the
@@ -26,12 +30,16 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
         self.openSettings = openSettings
     }
 
-    /// - Parameter openNote: The identifier of the note that Notes shows now. It is
-    ///   listed last, so that Return goes back to the note before it. Finding it takes
-    ///   a while, which closing the panel can do without.
-    func toggle(over screen: NSScreen?, openNote: @autoclosure () -> String?) {
+    /// - Parameter openNote: The note that Notes shows now. It is listed last, so that
+    ///   Return goes back to the note before it. Finding it takes a while, which closing
+    ///   the panel can do without.
+    func toggle(over screen: NSScreen?, openNote: @autoclosure () -> NoteEditor?) {
         guard panel == nil else { return close() }
-        let model = QuickOpenModel(openNote: openNote()) { [weak self] in self?.open($0) }
+        let openNote = openNote()
+        if let zoom = openNote?.zoom { noteZoom = zoom }
+        let model = QuickOpenModel(openNote: openNote?.noteIdentifier, noteZoom: noteZoom) { [weak self] in
+            self?.open($0)
+        }
         model.start()
         let panel = GlassPanel(
             takesKeyFocus: true, stretch: .sheet, margin: 75, preferences: preferences,

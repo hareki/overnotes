@@ -8,11 +8,14 @@ enum NotePreview {
     case folder([NoteSummary])
 }
 
-/// Shows the selected note as Notes would, or lists the notes of the selected folder.
+/// Shows the selected note as Notes would, only smaller, or lists the notes of the selected folder.
 struct PreviewPane: View {
     let model: QuickOpenModel
     /// Stays on the previous selection until the preview of the next one is ready.
     @ViewState private var shown: (destination: NoteDestination, preview: NotePreview)?
+
+    /// Follows the zoom of Notes, but stays below it because the preview is much narrower.
+    private var zoom: Double { model.noteZoom * 0.9 }
 
     var body: some View {
         let destination = model.selected?.destination
@@ -40,7 +43,7 @@ struct PreviewPane: View {
     @ViewBuilder private func content(_ preview: NotePreview, of destination: NoteDestination) -> some View {
         switch preview {
         case .body(let body):
-            NoteBodyView(noteBody: body)
+            NoteBodyView(noteBody: body, zoom: zoom)
         case .locked:
             title(destination)
             Label("This note is locked. Open it to read it in Notes.", systemImage: "lock")
@@ -59,7 +62,7 @@ struct PreviewPane: View {
     }
 
     private func title(_ destination: NoteDestination) -> some View {
-        Text(destination.title).font(.noteTitle)
+        Text(destination.title).font(.noteTitle(zoom: zoom))
     }
 }
 

@@ -9,6 +9,16 @@ public struct NoteBody: Equatable, Sendable {
             case title = 0, heading, subheading, body, monostyled
             case bulleted = 100, dashed, numbered, checklist
 
+            /// The size of the text at Notes' default zoom, in points.
+            public var fontSize: Double {
+                switch self {
+                case .title: 20
+                case .heading: 16
+                case .subheading, .body, .bulleted, .dashed, .numbered, .checklist: 13
+                case .monostyled: 12
+                }
+            }
+
             fileprivate var isHeading: Bool { [.title, .heading, .subheading].contains(self) }
         }
         public enum Alignment: UInt64, Sendable { case natural, center, right, justified }

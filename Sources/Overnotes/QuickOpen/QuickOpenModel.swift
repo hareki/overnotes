@@ -13,6 +13,8 @@ final class QuickOpenModel {
     /// The query that `results` answers, or nil until the notes are loaded.
     private(set) var listedQuery: String?
     private(set) var failure: NoteStore.Failure?
+    /// How much Notes enlarges notes.
+    let noteZoom: Double
     let open: (NoteDestination) -> Void
 
     private let store = NoteStore()
@@ -22,8 +24,9 @@ final class QuickOpenModel {
     @ObservationIgnored private var searching: Task<Void, Never>?
     @ObservationIgnored private var opensWhenListed = false
 
-    init(openNote: String?, open: @escaping (NoteDestination) -> Void) {
+    init(openNote: String?, noteZoom: Double, open: @escaping (NoteDestination) -> Void) {
         self.openNote = openNote
+        self.noteZoom = noteZoom
         self.open = open
     }
 

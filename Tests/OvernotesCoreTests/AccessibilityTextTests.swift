@@ -69,6 +69,35 @@ private let boldItalic = ".AppleSystemUIFontEmphasizedItalic"
     }
 }
 
+@Suite struct ReadingTheZoom {
+    private func zoom(ofTextAt sizes: Double...) -> Double? {
+        attributed(sizes.map { ("text", [.accessibilityFont: ["AXFontSize": $0]]) }).notesZoom
+    }
+
+    @Test func goesByTheSizeOfBodyText() {
+        #expect(zoom(ofTextAt: 20, 13) == 1)
+        #expect(zoom(ofTextAt: 23.33333333333334, 18.66666666666667, 15.16666666666667) == 7.0 / 6)
+        #expect(zoom(ofTextAt: 39) == 3)
+    }
+
+    @Test func ignoresSizesPickedByHand() {
+        #expect(zoom(ofTextAt: 16 * 1.5, 14 * 1.5, 13 * 1.5) == 1.5)
+    }
+
+    @Test func isUnknownWithoutBodyText() {
+        #expect(zoom(ofTextAt: 20) == nil)
+        #expect(attributed([("quote", [:])]).notesZoom == nil)
+    }
+
+    /// Or a title at one zoom would pass for body text at another.
+    @Test func noOtherStyleComesOutAtTheSizeOfBodyText() {
+        let levels: [Double] = [0.5, 0.75, 5 / 6, 1, 7 / 6, 1.25, 1.5, 5 / 3, 1.75, 2, 2.5, 3]
+        for style in [NoteBody.Paragraph.Style.title, .heading, .monostyled] {
+            for level in levels { #expect(zoom(ofTextAt: style.fontSize * level) == nil) }
+        }
+    }
+}
+
 /// - Parameter source: ends with the typed character.
 func plan(_ source: String, as text: StyledText) -> Conversion? {
     let prefix = String(source.dropLast())
