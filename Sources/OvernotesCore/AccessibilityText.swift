@@ -7,6 +7,8 @@ public struct StyledText {
     var alignment = NoteBody.Paragraph.Alignment.natural
     /// Whether that paragraph is in a block quote. Of the styles there, only Monostyled is known.
     public var isQuoted = false
+    /// Whether that paragraph is a checklist item that is checked off, or nil if it is no item.
+    public var isChecked: Bool?
     package let runs: [StyledRun]
 
     /// - Parameter range: in UTF-16 units.
@@ -34,6 +36,7 @@ extension StyledText {
         self.init(
             paragraph: .paragraphStyle(start),
             alignment: (start[.accessibilityAlignment] as? Int).flatMap { alignments[$0] } ?? .natural,
+            isChecked: NotesCommand.listPrefix(start).flatMap { $0.hasPrefix("checklist") ? $0.hasSuffix(" completed") : nil },
             runs: zip(runs, fonts).map { StyledRun($0.text, attributes: $0.attributes, font: $1) })
     }
 
@@ -176,13 +179,18 @@ extension NotesCommand {
     /// unknown one.
     fileprivate static func paragraphStyle(_ attributes: [NSAttributedString.Key: Any]) -> NotesCommand? {
         let styleName = attributes[.accessibilityStyleName] as? String ?? ""
-        let listPrefix = (attributes[.accessibilityListItemPrefix] as? NSAttributedString)?.string
-            ?? attributes[.accessibilityListItemPrefix] as? String ?? ""
-        return if listPrefix.isEmpty {
-            paragraphStyles.first { styleName.hasPrefix($0.name) }?.command
-        } else {
+        return if let listPrefix = listPrefix(attributes) {
             lists.first { listPrefix.hasPrefix($0.name) }?.command ?? .numberedList
+        } else {
+            paragraphStyles.first { styleName.hasPrefix($0.name) }?.command
         }
+    }
+
+    /// What is in front of a list item, such as "checklist item, completed".
+    fileprivate static func listPrefix(_ attributes: [NSAttributedString.Key: Any]) -> String? {
+        let prefix = (attributes[.accessibilityListItemPrefix] as? NSAttributedString)?.string
+            ?? attributes[.accessibilityListItemPrefix] as? String
+        return prefix?.isEmpty == false ? prefix : nil
     }
 
     var isHeading: Bool { self == .title || self == .heading || self == .subheading }

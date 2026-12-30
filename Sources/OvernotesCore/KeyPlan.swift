@@ -19,8 +19,6 @@ public enum Keystroke: Equatable, Sendable {
 /// back exactly what was typed.
 public struct KeyPlan: Equatable, Sendable {
     public private(set) var keystrokes: [Keystroke] = [.typed]
-    /// What the clipboard has to hold when `.command(.paste)` arrives.
-    public private(set) var checkedItem: NotesRichText?
     /// How far the edit leaves the caret from where it was, in UTF-16 units.
     private let caretOffset: Int
 
@@ -31,16 +29,14 @@ public struct KeyPlan: Equatable, Sendable {
         keystrokes += commands.map(Keystroke.command)
     }
 
-    /// "Mark as Checked" ignores an item created in the same breath, so paste an item that
-    /// is already checked and drop its placeholder. That happens in front of the marker, so
-    /// that nothing is selected when the command arrives.
-    init(checkedItemInPlaceOf marker: String, alignment: NoteBody.Paragraph.Alignment) {
+    /// Runs the commands while the space is still there, and drops it only then. Notes ignores
+    /// "Mark as Checked" for an item without text.
+    init(checkingOffItemInPlaceOf marker: String, with commands: [NotesCommand]) {
         caretOffset = -marker.utf16.count
-        keystrokes += Array(repeating: .moveLeft, count: marker.count + 1)
-        keystrokes += [.command(.paste), .deleteBackward]
-        keystrokes += Array(repeating: .deleteForward, count: marker.count + 1)
-        checkedItem = NotesRichText(
-            runs: [StyledRun(" ")], paragraph: .init(style: .checklist, alignment: alignment, isChecked: true))
+        keystrokes.append(.moveLeft)
+        keystrokes += Array(repeating: .deleteBackward, count: marker.count)
+        keystrokes += commands.map(Keystroke.command)
+        keystrokes.append(.deleteForward)
     }
 
     /// Whether the edit has come to its end.

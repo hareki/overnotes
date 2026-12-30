@@ -44,6 +44,10 @@ let cases = [
     Case(typed: "### S", expected: "subheading: S"),
     Case(typed: "[] todo ~~b~~", expected: "checklist: todo [s|b]"),
     Case(typed: "[x] done", expected: "checked: done"),
+    Case(typed: "[x] ", expected: "checked: ", paragraph: .checklist),
+    // Between other paragraphs, the line break decides on the style. At the end of a note there is none.
+    Case(typed: "[x] done", expected: "checked: done\nafter", tail: "\nafter"),
+    Case(typed: "[x] done", expected: "checked: done", paragraph: .dashedList),
     Case(typed: "[ab](a.dev)", expected: "checklist: [l|ab]", paragraph: .checklist),
     Case(typed: "a **b *c* d**", expected: "dashedList: a [b|b ][bi|c][b| d]", paragraph: .dashedList),
     Case(typed: "> q ~~b~~ **c** x", expected: "blockQuote: q [s|b] [b|c] x"),
@@ -64,7 +68,7 @@ let cases = [
     Case(typed: "> q ~~a `b`~~ x", expected: "blockQuote: q [s|a ][sh|b] x"),
     Case(typed: "> ``` a `b` c", expected: "blockQuote: a `b` c"),
     Case(typed: "> [] todo ~~b~~", expected: "blockQuote: todo [s|b]"),
-    Case(typed: "> [x] a", expected: "blockQuote: [x] a"),
+    Case(typed: "> [x] a", expected: "blockQuote: a"),
 ]
 
 /// Typed right after coming back to Notes. Strikethrough is dimmed in the search field, and

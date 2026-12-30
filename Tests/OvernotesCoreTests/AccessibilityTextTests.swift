@@ -34,6 +34,13 @@ private let bold = ".AppleSystemUIFontEmphasized", italic = ".AppleSystemUIFontI
 private let boldItalic = ".AppleSystemUIFontEmphasizedItalic"
 
 @Suite struct ReadingStyles {
+    @Test func tellsWhetherAnItemIsChecked() {
+        #expect(described(("\n", look(nil, list: "checklist item, completed"))).isChecked == true)
+        #expect(described(("\n", look(nil, list: "checklist item, incomplete"))).isChecked == false)
+        #expect(described(("\n", look(nil, list: "dash"))).isChecked == nil)
+        #expect(described(("\n", look())).isChecked == nil)
+    }
+
     @Test(arguments: [
         ("Title", nil, NotesCommand.title), ("Heading", nil, .heading), ("Subheading", nil, .subheading),
         ("Body, Purple highlight", nil, .body), ("Fixed width", nil, .monostyled), ("Unheard of", nil, nil),
@@ -128,11 +135,18 @@ func plan(_ source: String, as text: StyledText) -> Conversion? {
         #expect(plan("npm run **a**", as: try quoted(("npm", menlo), (" run **a*", plain))) != nil)
     }
 
-    /// Whether a quote already has a checklist in it cannot be told, and a pasted item would
-    /// leave the quote.
-    @Test func makesChecklistsInQuotesWithoutRemovingOne() throws {
-        #expect(plan("[] ", as: try quoted(("[]", [:])))?.plan?.keystrokes.suffix(2) == [.command(.body), .command(.checklist)])
-        #expect(plan("[x] ", as: try quoted(("[x]", [:]))) == nil)
+    /// The commands are switches. Whether a quote already has a checklist in it cannot be told.
+    @Test func makesItemsWithoutRemovingOrUncheckingOne() throws {
+        func commands(_ source: String, as text: StyledText) -> [NotesCommand]? {
+            plan(source, as: text)?.plan?.keystrokes.compactMap { if case .command(let command) = $0 { command } else { nil } }
+        }
+        let open = look(nil, list: "checklist item, incomplete"), checked = look(nil, list: "checklist item, completed")
+        #expect(commands("[] ", as: described(("[]", open))) == [])
+        #expect(commands("[x] ", as: described(("[x]", open))) == [.markAsChecked])
+        #expect(commands("[x] ", as: described(("[x]", checked))) == [])
+        #expect(commands("[x] ", as: described(("[x]", look(nil, list: "dash")))) == [.checklist, .markAsChecked])
+        #expect(commands("[] ", as: try quoted(("[]", [:]))) == [.body, .checklist])
+        #expect(commands("[x] ", as: try quoted(("[x]", [:]))) == [.body, .checklist, .markAsChecked])
     }
 
     @Test func onlyDropsTheMarkerOfAStyleThatIsAlreadyThere() throws {
@@ -321,8 +335,6 @@ func plan(_ source: String, as text: StyledText) -> Conversion? {
             let text = described(("[a](b.dev", look(style, with: centered)))
             #expect(plan("[a](b.dev)", as: text)?.paste?.content.paragraph == .init(style: expected, alignment: .center))
         }
-        let item = plan("[x] ", as: described(("[x]", look(with: centered))))?.plan?.checkedItem?.paragraph
-        #expect(item == .init(style: .checklist, alignment: .center, isChecked: true))
         #expect(plan("[a](b.dev)", as: described(("[a](b.dev", look(list: "dash", with: centered))))?.paste?.content.paragraph == nil)
     }
 

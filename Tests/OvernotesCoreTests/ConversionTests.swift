@@ -24,7 +24,7 @@ private struct Replay {
         }
         for keystroke in plan.keystrokes {
             if keystroke.changesText { leftWhenDone?.append(keystroke) }
-            press(keystroke, typed: source.last!, item: plan.checkedItem)
+            press(keystroke, typed: source.last!)
             if isDone, leftWhenDone == nil { leftWhenDone = [] }
         }
     }
@@ -38,7 +38,7 @@ private struct Replay {
 
     private static func length(of cells: ArraySlice<Character>) -> Int { String(cells).utf16.count }
 
-    private mutating func press(_ keystroke: Keystroke, typed: Character, item: NotesRichText?) {
+    private mutating func press(_ keystroke: Keystroke, typed: Character) {
         switch keystroke {
         case .typed: insert(String(typed))
         case .deleteBackward:
@@ -46,7 +46,7 @@ private struct Replay {
             cells.remove(at: caret)
         case .deleteForward: cells.remove(at: caret)
         case .moveLeft: caret -= 1
-        case .command(let command): if command == .paste { insert(item!.text) }
+        case .command: break
         }
     }
 
@@ -59,7 +59,7 @@ private struct Replay {
 extension Keystroke {
     fileprivate var changesText: Bool {
         switch self {
-        case .typed, .deleteBackward, .deleteForward, .command(.paste): true
+        case .typed, .deleteBackward, .deleteForward: true
         case .moveLeft, .command: false
         }
     }
@@ -156,21 +156,24 @@ extension Conversion {
 @Suite struct LineMarkers {
     @Test(arguments: [
         ("# ", [NotesCommand.title]), ("## ", [.heading]), ("### ", [.subheading]), ("``` ", [.monostyled]),
-        ("[] ", [.checklist]), ("> ", [.blockQuote, .body]), ("[x] ", [.paste]),
+        ("[] ", [.checklist]), ("> ", [.blockQuote, .body]), ("[x] ", [.checklist, .markAsChecked]),
     ])
     func goAwayAndRunTheirCommands(source: String, expected: [NotesCommand]) throws {
         let plan = try #require(convert(source)?.plan)
         let replay = Replay(plan, typing: source)
         #expect(replay.line == "")
         #expect(plan.keystrokes.compactMap { if case .command(let command) = $0 { command } else { nil } } == expected)
-        // A checked item may come with a line break, so its last delete goes unnoticed.
+        // Lists may come with a line break, so the last delete of a checked item goes unnoticed.
         #expect(replay.leftWhenDone == (source == "[x] " ? [.deleteForward] : []))
         // Undo then brings back exactly what was typed.
         #expect(plan.keystrokes.first == .typed)
     }
 
-    @Test func checkedItemIsPastedChecked() {
-        #expect(convert("[x] ")?.plan?.checkedItem != nil)
+    /// Notes ignores the command for an item without text.
+    @Test func checksOffAnItemThatIsNotEmpty() throws {
+        let keystrokes = try #require(convert("[x] ")?.plan?.keystrokes)
+        #expect(keystrokes.suffix(3) == [.command(.checklist), .command(.markAsChecked), .deleteForward])
+        #expect(keystrokes.filter { $0 == .deleteBackward }.count == 3)
     }
 }
 
@@ -199,15 +202,10 @@ extension Conversion {
         func paragraphs(as paragraph: NotesRichText.Paragraph) throws -> [NoteBody.Paragraph] {
             try NoteBody(compressed: Run.document(NotesRichText(runs: runs, paragraph: paragraph).encoded)).paragraphs
         }
-        let items = try paragraphs(as: .init(style: .checklist, isChecked: true))
-
-        #expect(items.count == 1)
-        #expect(items.first?.style == .checklist)
-        #expect(items.first?.isChecked == true)
-        #expect(items.first?.spans.map(\.run) == runs)
-
         for style in [NoteBody.Paragraph.Style.title, .heading, .subheading, .body] {
             let written = try paragraphs(as: .init(style: style, alignment: .center))
+            // Bold says nothing in a heading.
+            if style == .body { #expect(written.first?.spans.map(\.run) == runs) }
             #expect(written.map(\.style) == [style])
             #expect(written.map(\.alignment) == [.center])
         }

@@ -206,11 +206,7 @@ final class ScratchNote {
             if parts.last?.styles == styles { parts[parts.count - 1].text += run.text } else { parts.append((styles, run.text)) }
         }
         let line = parts.map { $0.styles.isEmpty ? $0.text : "[\($0.styles)|\($0.text)]" }.joined()
-        let described: NSAttributedString? = editor.element.value(
-            kAXAttributedStringForRangeParameterizedAttribute, for: range.axValue)
-        let isChecked = (described?.attribute(.accessibilityListItemPrefix, at: 0, effectiveRange: nil) as? NSAttributedString)?
-            .string.hasSuffix(" completed") == true
-        let name = style == .body ? "" : isChecked ? "checked: " : style.map { "\($0): " } ?? "?: "
+        let name = style == .body ? "" : text?.isChecked == true ? "checked: " : style.map { "\($0): " } ?? "?: "
         // Notes ends some paragraphs with a line break at the end of a note.
         return name + line.trimmingCharacters(in: .newlines)
     }

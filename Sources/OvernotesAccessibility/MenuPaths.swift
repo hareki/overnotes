@@ -14,6 +14,7 @@ extension NotesCommand {
         case .numberedList: ["Format", "Numbered List"]
         case .blockQuote: ["Format", "Block Quote"]
         case .checklist: ["Format", "Checklist"]
+        case .markAsChecked: ["Format", "Mark as Checked"]
         case .bold: ["Format", "Font", "Bold"]
         case .italic: ["Format", "Font", "Italic"]
         case .underline: ["Format", "Font", "Underline"]

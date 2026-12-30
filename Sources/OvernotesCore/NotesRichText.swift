@@ -45,8 +45,6 @@ public struct NotesRichText: Equatable, Sendable {
     struct Paragraph: Equatable, Sendable {
         let style: NoteBody.Paragraph.Style
         var alignment = NoteBody.Paragraph.Alignment.natural
-        /// Whether it is a checklist item that is checked off.
-        var isChecked = false
     }
 
     let runs: [StyledRun]
@@ -104,19 +102,7 @@ public struct NotesRichText: Equatable, Sendable {
         var writer = ProtobufWriter()
         writer.write(paragraph.style.rawValue, field: 1)
         if paragraph.alignment != .natural { writer.write(paragraph.alignment.rawValue, field: 2) }
-        guard paragraph.isChecked else { return writer.data }
-
-        var todo = ProtobufWriter()
-        todo.write(Self.uuid(), field: 1)
-        todo.write(1, field: 2)
-        writer.write(1, field: 3)
-        writer.write(todo.data, field: 5)
-        writer.write(Self.uuid(), field: 9)
         return writer.data
-    }
-
-    private static func uuid() -> Data {
-        withUnsafeBytes(of: UUID().uuid) { Data($0) }
     }
 }
 

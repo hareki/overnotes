@@ -319,21 +319,13 @@ final class MarkdownFormatter: @unchecked Sendable {
 
     private func edit(_ plan: KeyPlan, on line: Line, length: Int, typed: CGEvent) -> KeyTap.Step? {
         guard let keyPresses = keyPresses(for: plan, typed: typed) else { return nil }
-        let editor = line.editor
-        func press(_ clipboard: BorrowedClipboard?) -> KeyTap.Step {
-            KeyTap.Step(
-                keyPresses: keyPresses,
-                isDone: {
-                    guard let caret = editor.caret else { return false }
-                    return plan.isDone(caretMoved: caret - line.caret, growth: editor.length.map { $0 - length })
-                },
-                then: { [self] _ in
-                    clipboard?.restore()
-                    return finish()
-                })
-        }
-        guard let item = plan.checkedItem else { return press(nil) }
-        return borrowClipboard(for: item, in: editor, caret: line.caret, length: length, typing: typed, then: press)
+        return KeyTap.Step(
+            keyPresses: keyPresses,
+            isDone: {
+                guard let caret = line.editor.caret else { return false }
+                return plan.isDone(caretMoved: caret - line.caret, growth: line.editor.length.map { $0 - length })
+            },
+            then: { [self] _ in finish() })
     }
 
     private func finish() -> KeyTap.Step? {

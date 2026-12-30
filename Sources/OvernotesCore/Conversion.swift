@@ -43,22 +43,25 @@ public enum Conversion: Equatable, Sendable {
         let style = text.paragraph
         if style == .monostyled { return nil }
 
+        // Checklist and Block Quote are switches: using them again would remove the style. In a
+        // quote, nothing tells whether this is an item already. After Body it is none.
+        let checklist: [NotesCommand] = text.isQuoted ? [.body, .checklist] : style == .checklist ? [] : [.checklist]
+
         switch trigger {
-        // These commands are switches: using them again would remove the style.
-        case .paragraph(.checklist) where style == .checklist, .paragraph(.blockQuote) where text.isQuoted:
+        case .paragraph(.checklist):
+            self = .keys(KeyPlan(dropping: prefix, thenRunning: checklist))
+        case .paragraph(.blockQuote) where text.isQuoted:
             self = .keys(KeyPlan(dropping: prefix))
-        // In a quote it may be one already, which cannot be told. After Body it is none.
-        case .paragraph(.checklist) where text.isQuoted:
-            self = .keys(KeyPlan(dropping: prefix, thenRunning: [.body, .checklist]))
         // On an empty line Block Quote alone leaves the text title-sized.
         case .paragraph(.blockQuote):
             self = .keys(KeyPlan(dropping: prefix, thenRunning: [.blockQuote, .body]))
         case .paragraph(let command):
             self = .keys(KeyPlan(dropping: prefix, thenRunning: [command]))
         case .checkedItem:
-            // The item is pasted, and would come without the quote.
-            guard !text.isQuoted else { return nil }
-            self = .keys(KeyPlan(checkedItemInPlaceOf: prefix, alignment: text.alignment))
+            // Another switch.
+            self = .keys(text.isChecked == true
+                ? KeyPlan(dropping: prefix)
+                : KeyPlan(checkingOffItemInPlaceOf: prefix, with: checklist + [.markAsChecked]))
 
         case .inline(let inline, let source, let range):
             let content = text.runs(in: range), plainContent = prefix.substring(utf16: range)
