@@ -33,7 +33,7 @@ private struct ParagraphView: View {
                 ForEach(paragraph.attachments.enumerated(), id: \.offset) { AttachmentView(type: $1) }
             }
         }
-        .padding(.top, spacing.above)
+        .padding(.top, paragraph.joinsPrevious ? 0 : spacing.above)
         .padding(.bottom, spacing.below)
         .frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment.horizontal, vertical: .center))
         .padding(.leading, CGFloat(paragraph.indent) * indentation)
@@ -57,12 +57,21 @@ private struct ParagraphView: View {
                 }
             }
         if paragraph.style == .monostyled {
+            // Only the ends of a block have room around them and round corners.
+            let top: CGFloat = paragraph.joinsPrevious ? 0 : 5, bottom: CGFloat = paragraph.joinsNext ? 0 : 5
             text
                 .padding(.horizontal, 10)
-                .padding(.vertical, 5)
+                // As far from the line above as the lines within a paragraph are from each other.
+                .padding(.top, paragraph.joinsPrevious ? max(0, spacing.lines) : top)
+                .padding(.bottom, bottom)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(white: 0.667, opacity: 0.25), in: .rect(cornerRadius: 5))
-                .padding(.vertical, 5)
+                .background(
+                    Color(white: 0.667, opacity: 0.25),
+                    in: .rect(
+                        topLeadingRadius: top, bottomLeadingRadius: bottom, bottomTrailingRadius: bottom,
+                        topTrailingRadius: top))
+                .padding(.top, top)
+                .padding(.bottom, bottom)
         } else {
             text
         }

@@ -97,6 +97,18 @@ import Testing
         #expect(body.paragraphs.map(\.quoteLevel) == [0, 1, 2, 16])
     }
 
+    @Test func splitsLongMonostyledBlocks() throws {
+        let longest = NoteBody.longestBlock
+        let lines = Array(repeating: "a\n", count: longest - 2) + ["\n", "\n", "\n"]
+            + Array(repeating: "b\n", count: longest + 2)
+        let body = try NoteBody(lines.map { Run($0, .monostyled) } + [Run("c\n", .body)])
+        #expect(body.paragraphs.map { $0.text.split(separator: "\n", omittingEmptySubsequences: false).count }
+            == [longest + 2, longest, 1, 1])
+        #expect(body.paragraphs.map(\.joinsPrevious) == [false, true, true, false])
+        #expect(body.paragraphs.map(\.joinsNext) == [true, true, false, false])
+        #expect(body.paragraphs.map(\.text).joined(separator: "\n") + "\n" == lines.joined() + "c\n")
+    }
+
     @Test func stylesALineWithSeveralParagraphStylesLikeNotes() throws {
         let body = try NoteBody([
             Run("typed on one device, ", .body), Run("made a heading on another\n", .heading),

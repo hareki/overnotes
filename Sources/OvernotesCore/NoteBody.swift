@@ -34,6 +34,8 @@ public struct NoteBody: Equatable, Sendable {
         public fileprivate(set) var spans: [Span] = []
         /// The type identifiers of images, tables, drawings and other files.
         public fileprivate(set) var attachments: [String] = []
+        /// Whether a monostyled block goes on from the paragraph before or in the one after.
+        public fileprivate(set) var joinsPrevious = false, joinsNext = false
     }
 
     public struct Span: Equatable, Sendable {
@@ -51,8 +53,13 @@ public struct NoteBody: Equatable, Sendable {
     fileprivate static let noteLink = inlineTypes + "link"
     fileprivate static let inlineTypes = "com.apple.notes.inlinetextattachment."
 
+    /// After how many lines a monostyled block goes on in another paragraph. A view draws a
+    /// paragraph as a whole, however little of it is in sight, and that takes over 100 MB for
+    /// thousands of lines.
+    static let longestBlock = 40
+
     /// Consecutive monostyled lines are one paragraph, because Notes draws them as
-    /// one block.
+    /// one block. A long block is several paragraphs that join.
     public private(set) var paragraphs: [Paragraph] = []
 
     /// - Parameter inlineTexts: What to show for hashtags, mentions and links to
@@ -94,6 +101,14 @@ public struct NoteBody: Equatable, Sendable {
         guard let last = paragraphs.last, last.style == .monostyled, paragraph.style == .monostyled,
               last.quoteLevel == paragraph.quoteLevel
         else { return paragraphs.append(paragraph) }
+        let lineBreaks = last.spans.count { $0.run.text == "\n" }
+        // Not after an empty line, because SwiftUI gives those at the end of a text another height.
+        if lineBreaks >= Self.longestBlock - 1, last.spans.last?.run.text != "\n" {
+            var next = paragraph
+            next.joinsPrevious = true
+            paragraphs[paragraphs.count - 1].joinsNext = true
+            return paragraphs.append(next)
+        }
         paragraphs[paragraphs.count - 1].spans += [Span(run: StyledRun("\n"))] + paragraph.spans
         paragraphs[paragraphs.count - 1].attachments += paragraph.attachments
     }
