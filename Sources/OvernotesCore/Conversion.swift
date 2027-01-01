@@ -100,7 +100,7 @@ extension NotesRichText.Paragraph {
     /// they always end with a line break, which keeps their style.
     fileprivate init?(around text: StyledText) {
         guard let style = text.paragraph, style.isHeading || (style == .body && text.alignment != .natural) else { return nil }
-        self.init(style: style.style, alignment: text.alignment)
+        self.init(style: style, alignment: text.alignment)
     }
 }
 

@@ -18,8 +18,7 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
     private let preferences: Preferences
     private let didOpen: DidOpen
     private let openSettings: () -> Void
-    private var panel: FloatingPanel?
-    private var model: QuickOpenModel?
+    private var shown: (panel: FloatingPanel, model: QuickOpenModel)?
     /// The last zoom that Notes showed a note at, for when it does not show one.
     @AppStorage("noteZoom") private var noteZoom = 1.0
 
@@ -41,7 +40,7 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
     ///   Return goes back to the note before it. Finding it takes a while, which closing
     ///   the panel can do without.
     func toggle(over screen: NSScreen?, openNote: @autoclosure () -> NoteEditor?) {
-        guard panel == nil else { return close() }
+        guard shown == nil else { return close() }
         let openNote = openNote()
         if let zoom = openNote?.zoom { noteZoom = zoom }
         let model = QuickOpenModel(openNote: openNote?.noteIdentifier, noteZoom: noteZoom) { [weak self] in
@@ -60,15 +59,13 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
         panel.delegate = self
         panel.center(over: screen ?? .main)
         panel.appear()
-        self.panel = panel
-        self.model = model
+        shown = (panel, model)
     }
 
     func close() {
-        guard let panel else { return }
-        self.panel = nil
-        model?.stop()
-        model = nil
+        guard let (panel, model) = shown else { return }
+        shown = nil
+        model.stop()
         // It stays for a moment, and must not close the next one.
         panel.delegate = nil
         panel.disappear()
@@ -79,10 +76,10 @@ final class QuickOpenController: NSObject, NSWindowDelegate {
     }
 
     private func open(_ destination: NoteDestination) {
-        guard let panel, panel.isPresented else { return }
-        let previousNote = model?.openNote
+        guard let (panel, model) = shown, panel.isPresented else { return }
+        let previousNote = model.openNote
         let releaseKeyboard = { @MainActor [weak self] in
-            if self?.panel === panel { self?.close() }
+            if self?.shown?.panel === panel { self?.close() }
         }
         // Looks closed at once, but catches what is typed before the note appears.
         // Notes would put it into the note it still shows.

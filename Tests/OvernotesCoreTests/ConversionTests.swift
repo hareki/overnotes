@@ -68,7 +68,7 @@ extension Keystroke {
 /// - Parameters:
 ///   - source: ends with the typed character.
 ///   - runs: All of the source but that character, or nil if it is plain text.
-private func convert(_ source: String, in paragraph: NotesCommand = .body, as runs: [StyledRun]? = nil) -> Conversion? {
+private func convert(_ source: String, in paragraph: NoteBody.Paragraph.Style = .body, as runs: [StyledRun]? = nil) -> Conversion? {
     plan(source, as: StyledText(paragraph: paragraph, runs: runs ?? [StyledRun(String(source.dropLast()))]))
 }
 
@@ -76,6 +76,10 @@ extension Conversion {
     var swap: Swap? { if case .swap(let swap) = self { swap } else { nil } }
     var paste: Paste? { if case .paste(let paste) = self { paste } else { nil } }
     var plan: KeyPlan? { if case .keys(let plan) = self { plan } else { nil } }
+}
+
+extension KeyPlan {
+    var commands: [NotesCommand] { keystrokes.compactMap { if case .command(let command) = $0 { command } else { nil } } }
 }
 
 @Suite struct Conversions {
@@ -162,7 +166,7 @@ extension Conversion {
         let plan = try #require(convert(source)?.plan)
         let replay = Replay(plan, typing: source)
         #expect(replay.line == "")
-        #expect(plan.keystrokes.compactMap { if case .command(let command) = $0 { command } else { nil } } == expected)
+        #expect(plan.commands == expected)
         // Lists may come with a line break, so the last delete of a checked item goes unnoticed.
         #expect(replay.leftWhenDone == (source == "[x] " ? [.deleteForward] : []))
         // Undo then brings back exactly what was typed.

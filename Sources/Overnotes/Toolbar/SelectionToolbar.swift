@@ -3,7 +3,7 @@ import SwiftUI
 
 @MainActor @Observable
 final class SelectionToolbarModel {
-    var styles = SelectionStyles()
+    var activeCommands: Set<NotesCommand> = []
 }
 
 struct SelectionToolbar: View {
@@ -54,9 +54,7 @@ struct SelectionToolbar: View {
         .help("Paragraph Style")
     }
 
-    private func isOn(_ command: NotesCommand) -> Bool {
-        model.styles.inline.contains(command) || model.styles.paragraph.contains(command)
-    }
+    private func isOn(_ command: NotesCommand) -> Bool { model.activeCommands.contains(command) }
 
     private static let paragraphStyles: [[NotesCommand]] = [
         [.title, .heading, .subheading, .body, .monostyled],

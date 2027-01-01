@@ -58,15 +58,15 @@ struct DrawnFont {
         return NSFont(name: name, size: 0).flatMap { CTFontCreateCopyWithSymbolicTraits($0, 0, nil, trait, trait) } != nil
     }
 
-    /// The styles that make text this large, each at some zoom level.
+    /// The sizes of its styles that make text this large, each at some zoom level.
     fileprivate var fits: Set<Fit> {
         Set(styles.compactMap { style in
-            size.flatMap(style.zoom).map { Fit(style: style, zoom: $0) }
+            size.flatMap(style.zoom).map { Fit(fontSize: style.fontSize, zoom: $0) }
         })
     }
 
     fileprivate struct Fit: Hashable {
-        let style: NoteBody.Paragraph.Style
+        let fontSize: Double
         let zoom: Double
     }
 }
@@ -111,7 +111,7 @@ extension [DrawnFont] {
 
     private var pickedSizes: [Double?] {
         let fits = map(\.fits)
-        // One style at one zoom level has to explain them all. If none does, nothing tells which
+        // One size at one zoom level has to explain them all. If none does, nothing tells which
         // of the sizes was picked.
         let shared = fits.filter { !$0.isEmpty }.reduce(nil) { $0?.intersection($1) ?? $1 }
         return zip(self, fits).map { font, fit in

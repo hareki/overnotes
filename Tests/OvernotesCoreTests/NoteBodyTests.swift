@@ -214,9 +214,10 @@ struct Run {
                 paragraph.write(quoteLevel, field: 8)
             }, field: 2)
             if let font {
-                let name = Self.message { $0.write(Data(font.name.utf8), field: 1) }
-                let size = withUnsafeBytes(of: font.size.bitPattern.littleEndian) { Data([2 << 3 | 5]) + $0 }
-                run.write(name + size, field: 3)
+                run.write(Self.message { info in
+                    info.write(Data(font.name.utf8), field: 1)
+                    info.write(float: font.size, field: 2)
+                }, field: 3)
             }
             if let emphasis { run.write(emphasis, field: 5) }
             if let superscript { run.write(UInt64(bitPattern: superscript), field: 8) }

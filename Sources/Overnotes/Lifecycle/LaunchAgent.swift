@@ -1,4 +1,5 @@
 import Foundation
+import OvernotesAccessibility
 import OvernotesCore
 
 /// Has launchd start this copy of Overnotes together with Notes.

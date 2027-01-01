@@ -9,10 +9,6 @@ import Synchronization
 /// That character is held back before Notes sees it, and an edit planned by `Conversion`
 /// takes its place.
 final class MarkdownFormatter: @unchecked Sendable {
-    /// Typing waits for the answers of Notes, so give up early if it hangs. macOS
-    /// switches off a tap that takes a second.
-    private static let patience: Float = 0.25
-
     private let application: AXUIElement
     private let formatMenu: AXUIElement
     /// The menu item, because this command has no shortcut in Notes.
@@ -28,7 +24,6 @@ final class MarkdownFormatter: @unchecked Sendable {
         self.strikethrough = strikethrough
         fontMenu = strikethrough.parent
         currentShortcuts = Mutex(shortcuts)
-        for element in [application, formatMenu, strikethrough, fontMenu] { element?.limitWaiting(to: Self.patience) }
         tap = KeyTap(pid: pid) { [self] in verdict(on: $0) }
         if tap == nil { return nil }
     }
@@ -38,8 +33,8 @@ final class MarkdownFormatter: @unchecked Sendable {
         tap = nil
     }
 
-    /// The keys for the commands of Notes. A new formatter in place of this one would not know
-    /// about the key presses that it holds.
+    /// The keys for the commands of Notes, empty while they are unknown. A new formatter in
+    /// place of this one would not know about the key presses that it holds.
     var shortcuts: [NotesCommand: Shortcut] {
         get { currentShortcuts.withLock { $0 } }
         set { currentShortcuts.withLock { $0 = newValue } }
@@ -144,12 +139,28 @@ final class MarkdownFormatter: @unchecked Sendable {
             editor.caret == content.upperBound && editor.length == noteLength - text.utf16.count + contentLength
         }
 
+        /// Completes the Markdown after all.
+        var completion: KeyTap.Step? { typed.map { KeyTap.Step(keyPresses: [$0]) } }
+
+        /// For when the edit has not begun, and the clipboard is not to be had soon, or the note
+        /// or the caret changed in the meantime.
+        func leaveAsTyped() -> KeyTap.Step? {
+            guard let typed else { return nil }
+            let end = caret + (editor.length ?? noteLength) - noteLength
+            // The user has put the caret somewhere else, where it should stay.
+            if let selection = editor.selection, selection != end..<end, let character = typed.typedText {
+                _ = editor.replace(caret..<caret, with: character)
+                return nil
+            }
+            return completion
+        }
+
         /// For when the note or the caret changed in the meantime, or Notes hangs.
         func putBack() -> KeyTap.Step? {
             let growth = (editor.length ?? noteLength) - noteLength
             if let caret = editor.caret, caret == start || caret == start + growth {
                 _ = editor.moveCaret(to: self.caret + caret - start)
-                return typed.map { KeyTap.Step(keyPresses: [$0]) }
+                return completion
             }
             // The user has put the caret somewhere else, where it should stay.
             if let character = typed?.typedText { _ = editor.replace(caret..<caret, with: character) }
@@ -217,7 +228,7 @@ final class MarkdownFormatter: @unchecked Sendable {
         return KeyTap.Step(
             isDone: isReady,
             then: { isDone in
-                (isDone && markdown.isInPlace ? begin() : nil) ?? markdown.typed.map { KeyTap.Step(keyPresses: [$0]) }
+                (isDone && markdown.isInPlace ? begin() : nil) ?? markdown.completion
             })
     }
 
@@ -271,49 +282,25 @@ final class MarkdownFormatter: @unchecked Sendable {
                 })
         }
 
-        return borrowClipboard(
-            for: paste.content, in: editor, caret: markdown.caret, length: markdown.noteLength, typing: markdown.typed
-        ) { clipboard in
-            guard paste.typesLastCharacter, let typed = markdown.typed, let character = typed.typedText
-            else { return begin(with: markdown, clipboard) ?? markdown.typed.map { KeyTap.Step(keyPresses: [$0]) } }
-            var complete = markdown
-            complete.text += character
-            complete.noteLength += character.utf16.count
-            complete.typed = nil
-            return KeyTap.Step(
-                keyPresses: [typed], isDone: { [complete] in complete.isInPlace },
-                then: { [complete] isDone in
-                    if isDone { return begin(with: complete, clipboard) }
-                    clipboard.restore()
-                    return nil
-                })
-        }
-    }
-
-    /// Goes on with `edit` once `content` is on the clipboard.
-    /// - Parameters:
-    ///   - caret: Where the edit expects the caret, in a note of this `length`.
-    ///   - typed: The key press that the edit takes the place of. It is typed after all if the
-    ///     clipboard is not to be had soon, or if the note or the caret changed in the meantime.
-    private func borrowClipboard(
-        for content: NotesRichText, in editor: NoteEditor, caret: Int, length: Int, typing typed: CGEvent?,
-        then edit: @escaping (BorrowedClipboard) -> KeyTap.Step?
-    ) -> KeyTap.Step {
         let request = ClipboardRequest()
         return KeyTap.Step(
             isDone: { request.isAnswered },
             then: { _ in
-                let growth = (editor.length ?? length) - length, selection = editor.selection
-                if growth == 0, selection == caret..<caret, let clipboard = request.borrow(for: content) {
-                    return edit(clipboard)
-                }
-                guard let typed else { return nil }
-                // The user has put the caret somewhere else, where it should stay.
-                if let selection, selection != caret + growth..<caret + growth, let character = typed.typedText {
-                    _ = editor.replace(caret..<caret, with: character)
-                    return nil
-                }
-                return KeyTap.Step(keyPresses: [typed])
+                guard markdown.isInPlace, let clipboard = request.borrow(for: paste.content)
+                else { return markdown.leaveAsTyped() }
+                guard paste.typesLastCharacter, let typed = markdown.typed, let character = typed.typedText
+                else { return begin(with: markdown, clipboard) ?? markdown.completion }
+                var complete = markdown
+                complete.text += character
+                complete.noteLength += character.utf16.count
+                complete.typed = nil
+                return KeyTap.Step(
+                    keyPresses: [typed], isDone: { [complete] in complete.isInPlace },
+                    then: { [complete] isDone in
+                        if isDone { return begin(with: complete, clipboard) }
+                        clipboard.restore()
+                        return nil
+                    })
             })
     }
 
@@ -360,7 +347,7 @@ final class MarkdownFormatter: @unchecked Sendable {
     }
 
     private func currentLine() -> Line? {
-        guard let editor = NoteEditor(focusedIn: application, patience: Self.patience),
+        guard let editor = NoteEditor(focusedIn: application),
               let caret = editor.caret, let prefix = editor.paragraphPrefix(upTo: caret)
         else { return nil }
         return Line(editor: editor, isComposing: editor.isComposing, caret: caret, prefix: prefix)

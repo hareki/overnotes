@@ -1,26 +1,18 @@
 import AppKit
-import ApplicationServices
 import Observation
+import OvernotesAccessibility
 
 /// Whether macOS lets Overnotes control Notes.
 @MainActor @Observable
 final class NotesAccess {
-    private(set) var isAllowed = check()
-    @ObservationIgnored private var activation: NotificationCenter.ObservationToken?
+    private(set) var isAllowed = NotesApp.allowsControl
+    @ObservationIgnored private var activation: NSKeyValueObservation?
 
     /// Checks again whenever the user switches apps, as they do when they come back
     /// from System Settings: macOS announces no change itself.
     init() {
-        let workspace = NSWorkspace.shared
-        activation = workspace.notificationCenter.addObserver(of: workspace, for: .didActivateApplication) {
-            [weak self] _ in self?.isAllowed = Self.check()
+        activation = NSWorkspace.shared.observeFrontmostApp { [weak self] in
+            self?.isAllowed = NotesApp.allowsControl
         }
-    }
-
-    /// Asks about Notes in particular. `AXIsProcessTrusted` answers yes as soon as
-    /// the user may have allowed any app at all.
-    private static func check() -> Bool {
-        let options = [kAXTrustedCheckOptionTargetBundleIdentifier: NotesApp.bundleIdentifier]
-        return AXIsProcessTrustedWithOptions(options as CFDictionary)
     }
 }

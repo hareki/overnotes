@@ -3,7 +3,7 @@ import AppKit
 /// Text of a note with its styles, as Notes describes it.
 public struct StyledText {
     /// The style of the paragraph that the text starts in, or nil if it is an unknown one.
-    public let paragraph: NotesCommand?
+    public let paragraph: NoteBody.Paragraph.Style?
     var alignment = NoteBody.Paragraph.Alignment.natural
     /// Whether that paragraph is in a block quote. Of the styles there, only Monostyled is known.
     public var isQuoted = false
@@ -36,7 +36,7 @@ extension StyledText {
         self.init(
             paragraph: .paragraphStyle(start),
             alignment: (start[.accessibilityAlignment] as? Int).flatMap { alignments[$0] } ?? .natural,
-            isChecked: NotesCommand.listPrefix(start).flatMap { $0.hasPrefix("checklist") ? $0.hasSuffix(" completed") : nil },
+            isChecked: NoteBody.Paragraph.Style.listPrefix(start).flatMap { $0.hasPrefix("checklist") ? $0.hasSuffix(" completed") : nil },
             runs: zip(runs, fonts).map { StyledRun($0.text, attributes: $0.attributes, font: $1) })
     }
 
@@ -84,7 +84,7 @@ extension DrawnFont {
         self.init(
             text: text, name: name, size: (font?["AXFontSize"] as? Double).map { $0 / scale },
             isSystemFont: name.hasPrefix("."),
-            styles: NotesCommand.paragraphStyle(attributes).map { [$0.style] } ?? [])
+            styles: NoteBody.Paragraph.Style.paragraphStyle(attributes).map { [$0] } ?? [])
     }
 
     fileprivate init(_ text: String, rtfAttributes attributes: [NSAttributedString.Key: Any]) {
@@ -108,7 +108,7 @@ extension StyledRun {
         italic = font.isItalic
         // Headings are set in a bold font without being "bold". Italics and a font picked by
         // hand replace the heading's own weight, so there bold has to be spelled out.
-        let inHeading = NotesCommand.paragraphStyle(attributes)?.isHeading == true
+        let inHeading = NoteBody.Paragraph.Style.paragraphStyle(attributes)?.isHeading == true
         bold = font.isBold && !(inHeading && !italic && fontName == nil)
         underline = (attributes[.accessibilityUnderline] as? Int ?? 0) != 0
         strikethrough = attributes[.accessibilityStrikethrough] as? Bool ?? false
@@ -174,15 +174,15 @@ extension StyledRun.Highlight {
     }
 }
 
-extension NotesCommand {
+extension NoteBody.Paragraph.Style {
     /// The style of the paragraph that text with these attributes is in, or nil if it is an
     /// unknown one.
-    fileprivate static func paragraphStyle(_ attributes: [NSAttributedString.Key: Any]) -> NotesCommand? {
+    fileprivate static func paragraphStyle(_ attributes: [NSAttributedString.Key: Any]) -> Self? {
         let styleName = attributes[.accessibilityStyleName] as? String ?? ""
         return if let listPrefix = listPrefix(attributes) {
-            lists.first { listPrefix.hasPrefix($0.name) }?.command ?? .numberedList
+            lists.first { listPrefix.hasPrefix($0.name) }?.style ?? .numbered
         } else {
-            paragraphStyles.first { styleName.hasPrefix($0.name) }?.command
+            paragraphStyles.first { styleName.hasPrefix($0.name) }?.style
         }
     }
 
@@ -193,24 +193,11 @@ extension NotesCommand {
         return prefix?.isEmpty == false ? prefix : nil
     }
 
-    var isHeading: Bool { self == .title || self == .heading || self == .subheading }
-
-    /// The same style as notes are stored with. Body stands for lists, whose text looks like it.
-    var style: NoteBody.Paragraph.Style {
-        switch self {
-        case .title: .title
-        case .heading: .heading
-        case .subheading: .subheading
-        case .monostyled: .monostyled
-        default: .body
-        }
-    }
-
-    private static let paragraphStyles: [(name: String, command: NotesCommand)] = [
+    private static let paragraphStyles: [(name: String, style: Self)] = [
         ("Title", .title), ("Heading", .heading), ("Subheading", .subheading), ("Body", .body),
         ("Fixed width", .monostyled),
     ]
-    private static let lists: [(name: String, command: NotesCommand)] = [
-        ("checklist", .checklist), ("dash", .dashedList), ("bullet", .bulletedList),
+    private static let lists: [(name: String, style: Self)] = [
+        ("checklist", .checklist), ("dash", .dashed), ("bullet", .bulleted),
     ]
 }

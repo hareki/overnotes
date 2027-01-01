@@ -9,16 +9,11 @@ package struct NoteEditor {
     package let element: AXUIElement
     /// The identifier that Notes' links and database use for the note.
     package let noteIdentifier: String
-    private var patience: Float?
 
     /// Fails when focus is somewhere else, such as the search field or a table.
-    /// - Parameter patience: How many seconds to wait for each answer, if not as long as usual.
-    package init?(focusedIn application: AXUIElement, patience: Float? = nil) {
-        guard let focused: AXUIElement = application.value(kAXFocusedUIElementAttribute) else { return nil }
-        if let patience { focused.limitWaiting(to: patience) }
-        guard focused.role == kAXTextAreaRole else { return nil }
+    package init?(focusedIn application: AXUIElement) {
+        guard let focused = application.focusedElement, focused.role == kAXTextAreaRole else { return nil }
         self.init(focused)
-        self.patience = patience
     }
 
     /// The editor in the front window, whether or not it has focus. Most of the time it has,
@@ -43,7 +38,7 @@ package struct NoteEditor {
     /// The note that an editor or a cell in the list is for, from an identifier such as
     /// "ICMNoteListCell, Note[id=…]".
     package static func noteIdentifier(of element: AXUIElement) -> String? {
-        guard let identifier: String = element.value(kAXIdentifierAttribute),
+        guard let identifier = element.identifier,
               let start = identifier.range(of: "Note[id=")?.upperBound
         else { return nil }
         return String(identifier[start...].prefix { $0 != "]" })
@@ -122,7 +117,6 @@ package struct NoteEditor {
             let all = NSRange(location: 0, length: described.length)
             described.enumerateAttribute(.accessibilityLink, in: all) { link, range, stop in
                 guard let link = link.flatMap(AXUIElement.cast) else { return }
-                if let patience { link.limitWaiting(to: patience) }
                 if let url: URL = link.value(kAXURLAttribute) {
                     text.addAttribute(.accessibilityLink, value: url, range: range)
                 } else {

@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import Observation
+import OvernotesAccessibility
 import OvernotesCore
 
 /// The hot keys of Overnotes. They exist only while Notes is frontmost, so the same

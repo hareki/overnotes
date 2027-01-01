@@ -18,6 +18,9 @@ final class ScratchNote {
     /// Remembers the note, so that every run uses the same one.
     private static let record = URL.cachesDirectory.appending(path: "dev.hareki.overnotes.live-test")
 
+    /// One for all key presses, because macOS holds on to 16 KB for each until the process ends.
+    private static let keySource = CGEventSource(stateID: .privateState)
+
     private let notes: NSRunningApplication
     private let application: AXUIElement
     private var editor: NoteEditor!
@@ -25,9 +28,8 @@ final class ScratchNote {
     private let previousApp: NSRunningApplication?
 
     init() async throws {
-        guard AXIsProcessTrusted() else { throw Interruption("no access to Notes, which the installed Overnotes needs as well") }
-        guard let notes = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Notes").first
-        else { throw Interruption("Notes is not running") }
+        guard NotesApp.allowsControl else { throw Interruption("no access to Notes, which the installed Overnotes needs as well") }
+        guard let notes = NotesApp.running else { throw Interruption("Notes is not running") }
         self.notes = notes
         application = AXUIElementCreateApplication(notes.processIdentifier)
         application.limitWaiting(to: 2)
@@ -104,7 +106,7 @@ final class ScratchNote {
 
     /// What has the focus, without anything that the user wrote.
     private var focusDescription: String {
-        guard let focused: AXUIElement = application.value(kAXFocusedUIElementAttribute) else { return "nothing" }
+        guard let focused = application.focusedElement else { return "nothing" }
         let other = NoteEditor(focusedIn: application) == nil ? "" : " of another note"
         return (focused.role ?? "something that does not answer") + other
     }
@@ -120,8 +122,7 @@ final class ScratchNote {
         if fromSearchField {
             press(kVK_ANSI_F, [.maskCommand, .maskAlternate])
             Self.wait(300)
-            let focused: AXUIElement? = application.value(kAXFocusedUIElementAttribute)
-            guard focused?.role == kAXTextFieldRole else { throw Interruption("found no search field") }
+            guard application.focusedElement?.role == kAXTextFieldRole else { throw Interruption("found no search field") }
         }
         let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first
         finder?.activate()
@@ -180,7 +181,7 @@ final class ScratchNote {
 
     private func press(_ keyCode: Int, _ flags: CGEventFlags = [], typing text: String? = nil) {
         for isDown in [true, false] {
-            let event = CGEvent(keyboardEventSource: CGEventSource(stateID: .privateState), virtualKey: CGKeyCode(keyCode), keyDown: isDown)
+            let event = CGEvent(keyboardEventSource: Self.keySource, virtualKey: CGKeyCode(keyCode), keyDown: isDown)
             event?.flags = flags
             if let units = text.map({ Array($0.utf16) }) {
                 event?.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
@@ -200,7 +201,7 @@ final class ScratchNote {
         let range = start..<max(start, length)
         guard !range.isEmpty else { return "" }
         let text = editor.styledText(in: range)
-        let style = text?.isQuoted == true ? .blockQuote : text?.paragraph
+        let style = text?.isQuoted == true ? .blockQuote : text?.paragraph?.command
         var parts: [(styles: String, text: String)] = []
         for run in text?.runs ?? [] {
             let flags = [("b", run.bold), ("i", run.italic), ("s", run.strikethrough), ("h", run.highlight != nil), ("l", run.link != nil)]

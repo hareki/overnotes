@@ -3,7 +3,7 @@ import Foundation
 public struct NoteFolder: Identifiable, Equatable, Sendable {
     public let id: Int64
     let identifier: String
-    public let name: String
+    let name: String
     /// The account and the folders around this one, outermost first.
     public let location: [String]
 
@@ -14,7 +14,7 @@ public struct NoteSummary: Identifiable, Equatable, Sendable {
     public let id: Int64
     /// The UUID that links to the note carry.
     public let identifier: String
-    public let title: String
+    let title: String
     let snippet: String
     public let folder: NoteFolder
     /// When the note was last opened or changed, whichever came later.

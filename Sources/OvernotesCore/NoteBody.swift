@@ -19,7 +19,7 @@ public struct NoteBody: Equatable, Sendable {
                 }
             }
 
-            fileprivate var isHeading: Bool { [.title, .heading, .subheading].contains(self) }
+            var isHeading: Bool { [.title, .heading, .subheading].contains(self) }
         }
         public enum Alignment: UInt64, Sendable { case natural, center, right, justified }
 

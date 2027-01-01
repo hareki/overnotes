@@ -10,7 +10,7 @@ public struct StyledRun: Equatable, Sendable {
     public var highlight: Highlight?
     public var link: URL?
     /// Whether there is a link, but Notes did not tell where it leads.
-    public var hasUnknownLink = false
+    var hasUnknownLink = false
     public var tint: Tint?
     /// A font picked by hand. What is nil comes from the style of the paragraph.
     public var fontName: String?
@@ -37,7 +37,7 @@ public struct StyledRun: Equatable, Sendable {
 /// Styled text the way Notes puts its own on the pasteboard, so that one paste carries
 /// exact native formatting.
 public struct NotesRichText: Equatable, Sendable {
-    public static let pasteboardType = "com.apple.notes.richtext"
+    static let pasteboardType = "com.apple.notes.richtext"
 
     /// The paragraph that text comes as. In the last line of a note, it takes the place of
     /// the one that the text is pasted at the start of, so it has all that Notes tells of that.
@@ -56,7 +56,7 @@ public struct NotesRichText: Equatable, Sendable {
 
     /// A keyed archive of Notes' private `ICNotePasteboardData`, which wraps the protobuf that
     /// Notes also uses for note bodies.
-    public var archive: Data {
+    var archive: Data {
         let archiver = NSKeyedArchiver(requiringSecureCoding: true)
         archiver.setClassName("ICNotePasteboardData", for: PasteboardData.self)
         archiver.encode(PasteboardData(encoded), forKey: NSKeyedArchiveRootObjectKey)

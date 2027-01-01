@@ -4,13 +4,13 @@ import ApplicationServices
 extension AXUIElement {
     package func value<Value>(_ attribute: String, as type: Value.Type = Value.self) -> Value? {
         var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(self, attribute as CFString, &value) == .success else { return nil }
+        guard AXUIElementCopyAttributeValue(asked, attribute as CFString, &value) == .success else { return nil }
         return value as? Value
     }
 
-    package func value<Value>(_ attribute: String, for parameter: CFTypeRef, as type: Value.Type = Value.self) -> Value? {
+    func value<Value>(_ attribute: String, for parameter: CFTypeRef, as type: Value.Type = Value.self) -> Value? {
         var value: CFTypeRef?
-        let result = AXUIElementCopyParameterizedAttributeValue(self, attribute as CFString, parameter, &value)
+        let result = AXUIElementCopyParameterizedAttributeValue(asked, attribute as CFString, parameter, &value)
         guard result == .success else { return nil }
         return value as? Value
     }
@@ -21,12 +21,12 @@ extension AXUIElement {
 
     @discardableResult
     package func set(_ attribute: String, to value: CFTypeRef) -> Bool {
-        AXUIElementSetAttributeValue(self, attribute as CFString, value) == .success
+        AXUIElementSetAttributeValue(asked, attribute as CFString, value) == .success
     }
 
     /// False if there is nothing to press. Without an answer in time, the press still arrives.
     package func press() -> Bool {
-        [.success, .cannotComplete].contains(AXUIElementPerformAction(self, kAXPressAction as CFString))
+        [.success, .cannotComplete].contains(AXUIElementPerformAction(asked, kAXPressAction as CFString))
     }
 
     /// Sets how many seconds to wait for each answer, for this element only. macOS waits for
@@ -38,14 +38,24 @@ extension AXUIElement {
         AXUIElementCreateSystemWide().limitWaiting(to: seconds)
     }
 
+    /// How many seconds the code that runs in it waits for each answer, or nil for as long as usual.
+    @TaskLocal package static var patience: Float?
+
+    /// This element with the limit of whoever asks. An element that was just read has none.
+    private var asked: AXUIElement {
+        if let patience = Self.patience { limitWaiting(to: patience) }
+        return self
+    }
+
     package var children: [AXUIElement] { value(kAXChildrenAttribute) ?? [] }
     package var role: String? { value(kAXRoleAttribute) }
+    package var identifier: String? { value(kAXIdentifierAttribute) }
     package var title: String? { value(kAXTitleAttribute) }
     package var parent: AXUIElement? { value(kAXParentAttribute) }
     package var focusedWindow: AXUIElement? { value(kAXFocusedWindowAttribute) }
+    package var focusedElement: AXUIElement? { value(kAXFocusedUIElementAttribute) }
     var focusedPasswordField: AXUIElement? {
-        let focused: AXUIElement? = value(kAXFocusedUIElementAttribute)
-        return focused?.value(kAXSubroleAttribute) == kAXSecureTextFieldSubrole ? focused : nil
+        focusedElement.flatMap { $0.value(kAXSubroleAttribute) == kAXSecureTextFieldSubrole ? $0 : nil }
     }
     package var frame: NSRect? { value("AXFrame", as: AXValue.self)?.rect }
     package var menuBar: AXUIElement? { value(kAXMenuBarAttribute) }
@@ -110,7 +120,7 @@ extension AXValue {
 }
 
 extension Range<Int> {
-    package var axValue: AXValue {
+    var axValue: AXValue {
         var range = CFRange(location: lowerBound, length: count)
         return AXValueCreate(.cfRange, &range)!
     }

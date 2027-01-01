@@ -48,32 +48,31 @@ private let boldItalic = ".AppleSystemUIFontEmphasizedItalic"
         (nil, "1.", .numberedList),
     ] as [(String?, String?, NotesCommand?)])
     func paragraphStyle(name: String?, list: String?, expected: NotesCommand?) {
-        #expect(SelectionStyles(of: described(("text", look(name, list: list)))).paragraph == Set([expected].compactMap(\.self)))
+        #expect(described(("text", look(name, list: list))).paragraph?.command == expected)
     }
 
     @Test func readsBlockQuotesFromTheirRTF() throws {
-        let styles = SelectionStyles(of: try quoted(("struck", [.strikethroughStyle: 1]), (" ", [:])))
-        #expect(styles.paragraph == [.blockQuote])
-        #expect(styles.inline == [.strikethrough])
+        let text = try quoted(("struck", [.strikethroughStyle: 1]), (" ", [:]))
+        #expect(text.activeCommands == [.blockQuote, .strikethrough])
     }
 
     @Test func showsOnlyStylesThatAllOfTheTextHas() {
         let link: [NSAttributedString.Key: Any] = [.accessibilityLink: URL(string: "https://a.dev")!]
         let underlined: [NSAttributedString.Key: Any] = [.accessibilityUnderline: 1, .accessibilityStrikethrough: true]
-        #expect(SelectionStyles(of: described(
-            ("both", look(font: boldItalic)), (" ", look()), ("bold", look(font: bold)))).inline == [.bold])
-        #expect(SelectionStyles(of: described(("docs", look(with: link)))).inline == [.addLink])
-        #expect(SelectionStyles(of: described(("text", look(with: underlined)))).inline == [.underline, .strikethrough])
+        #expect(described(
+            ("both", look(font: boldItalic)), (" ", look()), ("bold", look(font: bold))).activeCommands == [.body, .bold])
+        #expect(described(("docs", look(with: link))).activeCommands == [.body, .addLink])
+        #expect(described(("text", look(with: underlined))).activeCommands == [.body, .underline, .strikethrough])
         let pink = look("Body, Pink highlight"), mint = look("Body, Mint highlight")
-        #expect(SelectionStyles(of: described(("two", pink), (" ", look()), ("colors", mint))).inline == [.highlight])
-        #expect(SelectionStyles(of: described(("marked", pink), ("plain", look()))).inline.isEmpty)
+        #expect(described(("two", pink), (" ", look()), ("colors", mint)).activeCommands == [.body, .highlight])
+        #expect(described(("marked", pink), ("plain", look())).activeCommands == [.body])
     }
 
     @Test func headingsAreBoldOnlyInItalics() {
-        #expect(SelectionStyles(of: described(("a", look("Title", font: bold)))).inline.isEmpty)
-        #expect(SelectionStyles(of: described(("a", look("Title", font: boldItalic)))).inline == [.bold, .italic])
+        #expect(described(("a", look("Title", font: bold))).activeCommands == [.title])
+        #expect(described(("a", look("Title", font: boldItalic))).activeCommands == [.title, .bold, .italic])
         // Every run goes by its own paragraph.
-        #expect(SelectionStyles(of: described(("a\n", look(font: bold)), ("b", look("Title", font: bold)))).inline.isEmpty)
+        #expect(described(("a\n", look(font: bold)), ("b", look("Title", font: bold))).activeCommands == [.body])
     }
 }
 
@@ -125,7 +124,7 @@ func plan(_ source: String, as text: StyledText) -> Conversion? {
         let code: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)]
         let text = try quoted(("a `b", code))
         #expect(plan("a `b`", as: text) == nil)
-        #expect(SelectionStyles(of: text).paragraph == [.monostyled, .blockQuote])
+        #expect(text.activeCommands == [.monostyled, .blockQuote])
         // Emoji come in a font of their own.
         let emoji: [NSAttributedString.Key: Any] = [.font: NSFont(name: "AppleColorEmoji", size: 12)!]
         #expect(plan("🚀 a `b`", as: try quoted(("🚀", emoji), (" a `b", code))) == nil)
@@ -138,7 +137,7 @@ func plan(_ source: String, as text: StyledText) -> Conversion? {
     /// The commands are switches. Whether a quote already has a checklist in it cannot be told.
     @Test func makesItemsWithoutRemovingOrUncheckingOne() throws {
         func commands(_ source: String, as text: StyledText) -> [NotesCommand]? {
-            plan(source, as: text)?.plan?.keystrokes.compactMap { if case .command(let command) = $0 { command } else { nil } }
+            plan(source, as: text)?.plan?.commands
         }
         let open = look(nil, list: "checklist item, incomplete"), checked = look(nil, list: "checklist item, completed")
         #expect(commands("[] ", as: described(("[]", open))) == [])

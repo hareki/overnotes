@@ -97,7 +97,7 @@ final class SelectionToolbarController {
         else { return hide() }
 
         let described = selection.prefix(Self.describedLength)
-        model.styles = editor.styledText(in: described).map(SelectionStyles.init(of:)) ?? SelectionStyles()
+        model.activeCommands = editor.styledText(in: described)?.activeCommands ?? []
         let placement = Placement(note: editor.noteIdentifier, selection: selection, visibleFrame: visibleFrame)
         if !panel.isPresented || placement != self.placement {
             self.placement = placement
@@ -113,7 +113,7 @@ final class SelectionToolbarController {
         scrollMonitor = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [unowned self] _ in
             // A separate window can only trail behind scrolling text, so wait it out.
             MainActor.assumeIsolated {
-                panel.disappear(atOnce: true)
+                if panel.isPresented { panel.disappear(atOnce: true) }
                 scheduleUpdate()
             }
         }

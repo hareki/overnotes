@@ -14,8 +14,6 @@ final class NotesSession {
     private let menu: NotesMenu
     private let preferences: Preferences
     private var formatter: MarkdownFormatter?
-    /// Whether the formatter may still press the wrong keys, after a change of layout.
-    private var needsShortcuts = false
     private let toolbar: SelectionToolbarController
     private let navigator: NoteNavigator
     private var activation: NSKeyValueObservation?
@@ -77,19 +75,19 @@ final class NotesSession {
         }
     }
 
-    /// The formatter presses keys, and the same command can be on another one now.
+    /// The formatter presses keys, and the same command can be on another one now. Until Notes
+    /// tells which, it has none to press.
     @objc private func followKeyboardLayout() {
-        needsShortcuts = true
+        formatter?.shortcuts = [:]
         update()
     }
 
     /// Returns whether Notes answered.
     private func startFormatter() -> Bool {
-        if formatter != nil, !needsShortcuts { return true }
+        if let formatter, !formatter.shortcuts.isEmpty { return true }
         // Read each time, which takes a few milliseconds, as they can be changed at any time.
         let shortcuts = menu.shortcuts()
         guard !shortcuts.isEmpty else { return false }
-        needsShortcuts = false
         if let formatter {
             formatter.shortcuts = shortcuts
             return true
@@ -114,12 +112,14 @@ final class NotesSession {
         application.focusedWindow?.frame.flatMap(NSScreen.showing)
     }
 
+    /// Puts the caret in a note that Quick Open opened. A folder has no editor to put it in.
     /// - Parameters:
     ///   - previous: The note that Notes showed before.
     ///   - asksForPassword: Runs once Notes may ask for the password of a locked note.
     func focusEditor(
-        of note: NoteSummary, after previous: String?, asksForPassword: @escaping @MainActor () -> Void
+        of destination: NoteDestination, after previous: String?, asksForPassword: @escaping @MainActor () -> Void
     ) async {
+        guard case .note(let note) = destination else { return }
         await NoteEditor.focus(
             note.identifier, after: previous, in: application, asksForPassword: note.isLocked ? asksForPassword : nil)
     }

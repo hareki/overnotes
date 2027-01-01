@@ -1,4 +1,5 @@
 import AppKit
+import OvernotesAccessibility
 
 /// Follows Notes as it opens and quits, and ends Overnotes when it is no longer needed.
 ///
@@ -37,10 +38,7 @@ final class NotesLifetime {
     }
 
     private func findNotes() {
-        guard notes == nil,
-              let found = NSRunningApplication.runningApplications(withBundleIdentifier: NotesApp.bundleIdentifier)
-                  .first(where: { !$0.isTerminated })
-        else { return }
+        guard notes == nil, let found = NotesApp.running else { return }
         notes = found
 
         let exit = DispatchSource.makeProcessSource(identifier: found.processIdentifier, eventMask: .exit, queue: .main)

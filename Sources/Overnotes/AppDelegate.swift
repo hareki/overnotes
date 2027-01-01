@@ -34,7 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let quickOpen = QuickOpenController(
             preferences: preferences,
-            didOpen: { [weak self] in await self?.follow($0, after: $1, asksForPassword: $2) },
+            didOpen: { [weak self] in await self?.session?.focusEditor(of: $0, after: $1, asksForPassword: $2) },
             openSettings: settings.show)
         self.quickOpen = quickOpen
         self.hotKeys = hotKeys
@@ -63,12 +63,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             quickOpen?.close()
             session?.goToNote(action == .nextNote ? .next : .previous)
         }
-    }
-
-    private func follow(
-        _ destination: NoteDestination, after previousNote: String?, asksForPassword: @escaping @MainActor () -> Void
-    ) async {
-        guard case .note(let note) = destination else { return }
-        await session?.focusEditor(of: note, after: previousNote, asksForPassword: asksForPassword)
     }
 }

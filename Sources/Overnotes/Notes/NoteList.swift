@@ -11,8 +11,7 @@ struct NoteList {
     init?(shownIn window: AXUIElement) {
         // Folders and the text of a note can be long, and hold no list.
         let table = window.firstDescendant(depth: 6, notInside: [kAXOutlineRole, kAXTextAreaRole]) { element, role in
-            let identifier: String? = role == kAXTableRole ? element.value(kAXIdentifierAttribute) : nil
-            return identifier?.hasPrefix(Self.identifierPrefix) == true ? element : nil
+            role == kAXTableRole && element.identifier?.hasPrefix(Self.identifierPrefix) == true ? element : nil
         }
         guard let table else { return nil }
         self.table = table

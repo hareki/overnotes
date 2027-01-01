@@ -1,5 +1,6 @@
-import CoreGraphics
+import ApplicationServices
 import Foundation
+import OvernotesAccessibility
 
 /// Sees every key press on its way to one process, and can hold it back or send
 /// others in its place. Works on a thread of its own.
@@ -33,6 +34,9 @@ final class KeyTap: @unchecked Sendable {
         var checksLeft = 500
     }
 
+    /// Typing waits for the answers of Notes, so give up early if it hangs. macOS
+    /// switches off a tap that takes a second.
+    private static let patience: Float = 0.25
     private static let releaseMark: Int64 = 0x4F56_4E54
     /// On key presses of later steps, which must not be held themselves.
     private static let ownMark: Int64 = 0x4F56_4E55
@@ -67,7 +71,7 @@ final class KeyTap: @unchecked Sendable {
             runLoop = CFRunLoopGetCurrent()
             CFRunLoopAddSource(runLoop, CFMachPortCreateRunLoopSource(nil, port, 0), .commonModes)
             started.signal()
-            CFRunLoopRun()
+            AXUIElement.$patience.withValue(Self.patience) { CFRunLoopRun() }
         }
         thread.name = "Overnotes key tap"
         thread.qualityOfService = .userInteractive
