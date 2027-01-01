@@ -1,7 +1,8 @@
 #!/bin/zsh
-# Checks the installed Overnotes in Notes itself: the styles it gives, fast typing, and how
-# long conversions take at any length. Install the code to test first.
-# Usage: scripts/live-test.sh [styles] [typing] [speed]
+# Checks the installed Overnotes in Notes itself: the styles it gives, fast typing, how long
+# conversions take at any length, and whether the toolbar stays in place. Install the code to
+# test first.
+# Usage: scripts/live-test.sh [styles] [typing] [speed] [toolbar]
 #
 # Takes about two minutes, in a note of its own that it opens again each time. Leave the
 # keyboard and the mouse alone, or it stops.
@@ -9,7 +10,7 @@ set -euo pipefail
 cd "${0:A:h}/.."
 
 for part in "$@"; do
-    [[ $part == (styles|typing|speed) ]] || { echo "Usage: scripts/live-test.sh [styles] [typing] [speed]" >&2; exit 1 }
+    [[ $part == (styles|typing|speed|toolbar) ]] || { echo "Usage: scripts/live-test.sh [styles] [typing] [speed] [toolbar]" >&2; exit 1 }
 done
 
 identity() { otool -l "$1" | awk '/uuid/ { print $2 }' }

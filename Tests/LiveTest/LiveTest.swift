@@ -1,7 +1,8 @@
 import AppKit
+import OvernotesCore
 
-/// Types Markdown into Notes and checks what the installed Overnotes makes of it, and how
-/// fast. `scripts/live-test.sh` runs it.
+/// Types Markdown into Notes and checks what the installed Overnotes makes of it, how fast,
+/// and whether the toolbar stays in place. `scripts/live-test.sh` runs it.
 @main
 @MainActor
 struct LiveTest {
@@ -16,6 +17,7 @@ struct LiveTest {
             if parts.isEmpty || parts.contains("styles") { try test.checkStyles() }
             if parts.isEmpty || parts.contains("typing") { try test.checkFastTyping() }
             if parts.isEmpty || parts.contains("speed") { try test.checkSpeed() }
+            if parts.isEmpty || parts.contains("toolbar") { try test.checkToolbar() }
             test.report(contentsOfClipboard() == clipboard, "the clipboard is as it was")
             try test.note.close()
             print(test.failures == 0 ? "All passed" : "\(test.failures) failed")
@@ -94,6 +96,29 @@ struct LiveTest {
         ScratchNote.wait(100)
         let isRight = note.describe(from: start) == timing.expected.replacing("%", with: content)
         return isRight ? elapsed / .milliseconds(1) : .infinity
+    }
+
+    /// Commands change how wide the text is and where it starts, each in its own way.
+    private mutating func checkToolbar() throws {
+        let start = try note.startParagraph(.body)
+        note.insert(String(repeating: "lorem ipsum dolor sit amet ", count: 12))
+        note.select(start + 20..<start + 200)
+        ScratchNote.wait(600)
+        try note.check()
+        let place = note.toolbarFrame
+        report(place != nil, "the toolbar shows for selected text", got: place.map { "\($0)" } ?? "")
+        guard let place else { return }
+        for command in [NotesCommand.bold, .title, .checklist, .body] {
+            note.perform(command)
+            ScratchNote.wait(600)
+            try note.check()
+            let frame = note.toolbarFrame
+            report(frame == place, "the toolbar stays in place after \(command)", got: frame.map { "\($0)" } ?? "gone")
+        }
+        note.select(start..<start + 60)
+        ScratchNote.wait(600)
+        try note.check()
+        report(note.toolbarFrame != nil && note.toolbarFrame != place, "the toolbar follows another selection")
     }
 
     private mutating func report(_ passed: Bool, _ name: String, got result: String = "") {

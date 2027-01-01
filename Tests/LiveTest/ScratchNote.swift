@@ -148,7 +148,7 @@ final class ScratchNote {
             Self.wait(30)
         }
         for command in [.body, style] {
-            _ = application.menuItem(at: command.menuPath)?.press()
+            perform(command)
             Self.wait(80)
         }
         if !tail.isEmpty {
@@ -160,6 +160,8 @@ final class ScratchNote {
         guard caret == start, length <= start + tail.utf16.count + 1 else { throw Interruption("could not empty the scratch note") }
         return start
     }
+
+    func perform(_ command: NotesCommand) { _ = application.menuItem(at: command.menuPath)?.press() }
 
     func select(_ range: Range<Int>) { _ = editor.select(range) }
 
@@ -209,6 +211,19 @@ final class ScratchNote {
         let name = style == .body ? "" : text?.isChecked == true ? "checked: " : style.map { "\($0): " } ?? "?: "
         // Notes ends some paragraphs with a line break at the end of a note.
         return name + line.trimmingCharacters(in: .newlines)
+    }
+
+    /// Where the window of the installed Overnotes' toolbar is, or nil while there is none.
+    var toolbarFrame: CGRect? {
+        // The live test goes by the same identifier.
+        let overnotes = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier!)
+            .map(\.processIdentifier).filter { $0 != getpid() }
+        let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[CFString: Any]] ?? []
+        let toolbar = windows.first {
+            overnotes.contains($0[kCGWindowOwnerPID] as? pid_t ?? 0)
+                && $0[kCGWindowLayer] as? Int == NSWindow.Level.floating.rawValue
+        }
+        return (toolbar?[kCGWindowBounds] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) }
     }
 
     // MARK: Finding things in Notes

@@ -10,12 +10,22 @@ final class SelectionToolbarController {
     /// Styles are read from the start of the selection only, to stay quick.
     private static let describedLength = 2000
 
+    /// What the toolbar is placed for. It stays where it is until this changes: a command can
+    /// make the text wider or wrap it elsewhere, which must not pull the buttons from under
+    /// the pointer.
+    private struct Placement: Equatable {
+        let note: String
+        let selection: Range<Int>
+        let visibleFrame: NSRect
+    }
+
     private let application: AXUIElement
     private let menu: NotesMenu
     private let preferences: Preferences
     private let model = SelectionToolbarModel()
     private var observer: SelectionObserver?
     private var pendingUpdate: Task<Void, Never>?
+    private var placement: Placement?
     private var mouseMonitor: Any?
     /// The selection to leave alone until it changes.
     private var dismissed: Range<Int>?
@@ -82,11 +92,17 @@ final class SelectionToolbarController {
     private func update() {
         guard let editor = NoteEditor(focusedIn: application), let selection = editor.selection else { return hide() }
         if selection != dismissed { dismissed = nil }
-        guard dismissed == nil, !selection.isEmpty, let frame = frame(for: selection, in: editor) else { return hide() }
+        guard dismissed == nil, !selection.isEmpty, let visibleFrame = editor.visibleFrame,
+              let frame = frame(for: selection, in: editor, visibleFrame: visibleFrame)
+        else { return hide() }
 
         let described = selection.prefix(Self.describedLength)
         model.styles = editor.styledText(in: described).map(SelectionStyles.init(of:)) ?? SelectionStyles()
-        panel.place(at: frame, display: true)
+        let placement = Placement(note: editor.noteIdentifier, selection: selection, visibleFrame: visibleFrame)
+        if !panel.isPresented || placement != self.placement {
+            self.placement = placement
+            panel.place(at: frame, display: true)
+        }
         show()
     }
 
@@ -119,9 +135,9 @@ final class SelectionToolbarController {
 
     /// Above the selection, or below it when there is no room, or at the top of the
     /// visible text when the selection fills it. Nil when it is scrolled away.
-    private func frame(for selection: Range<Int>, in editor: NoteEditor) -> NSRect? {
+    private func frame(for selection: Range<Int>, in editor: NoteEditor, visibleFrame: NSRect) -> NSRect? {
         guard let bounds = editor.bounds(of: selection),
-              let visible = editor.visibleFrame.flatMap(Self.usableArea),
+              let visible = Self.usableArea(of: visibleFrame),
               bounds.maxY > visible.minY, bounds.minY < visible.maxY
         else { return nil }
 
