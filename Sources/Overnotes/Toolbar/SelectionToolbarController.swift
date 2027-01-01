@@ -26,6 +26,9 @@ final class SelectionToolbarController {
     private var observer: SelectionObserver?
     private var pendingUpdate: Task<Void, Never>?
     private var placement: Placement?
+    /// Hears nothing. macOS leaks about 1 KB and a Mach port each time an app removes its last
+    /// global monitor, which `stop` would do whenever the user leaves Notes.
+    private let lastingMonitor = NSEvent.addGlobalMonitorForEvents(matching: .tabletProximity) { _ in }
     private var mouseMonitor: Any?
     /// The selection to leave alone until it changes.
     private var dismissed: Range<Int>?
