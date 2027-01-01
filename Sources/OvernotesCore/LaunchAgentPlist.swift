@@ -23,6 +23,8 @@ public struct LaunchAgentPlist {
             "LimitLoadToSessionType": "Aqua",
             "ProcessType": "Interactive",
             "ThrottleInterval": 2,
+            // Undocumented. Has malloc hand freed memory back to macOS, which it otherwise keeps.
+            "EnvironmentVariables": ["MallocSpaceEfficient": "1"],
         ]
     }
 

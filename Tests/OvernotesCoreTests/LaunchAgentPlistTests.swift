@@ -41,6 +41,7 @@ import Testing
             "LimitLoadToSessionType": "Aqua",
             "ProcessType": "Interactive",
             "ThrottleInterval": 2,
+            "EnvironmentVariables": ["MallocSpaceEfficient": "1"],
         ]
         #expect(NSDictionary(contentsOf: installed) == expected)
     }
