@@ -33,7 +33,8 @@ final class FloatingPanel: NSPanel {
     private let margin: CGFloat
     private let preferences: Preferences
 
-    /// - Parameter castsShadow: Whether the window draws a shadow, which Liquid Glass does itself.
+    /// - Parameter castsShadow: Whether the window draws a shadow, which Liquid Glass does itself
+    ///   unless it is clipped.
     init(
         takesKeyFocus: Bool, castsShadow: Bool, stretch: Stretch, margin: CGFloat, preferences: Preferences,
         content: some View
